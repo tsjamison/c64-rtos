@@ -110,43 +110,91 @@ REU_SIZE
 
 
 ;------------------------------------------------------------------------
+; GLOBALS - the parts of $0002-$03FF that all tasks share. Every other
+;       byte there is private to a task and swapped with it; these are
+;       never copied, so they stay in C64 RAM for everyone. Each entry
+;       is (first, last) address. Keep them sorted, not overlapping,
+;       and out of the stack page: the assembler checks.
+;------------------------------------------------------------------------
+; Jiffy clock and keyboard: the KERNAL IRQ updates these in whichever
+; task is running, so they only make sense shared. Which task reads the
+; keyboard at any time is up to the program.
+GLOBALS         := []
+GLOBALS         ..= [($0091,$0091)]   ; STKEY: STOP key flag, set by the IRQ
+GLOBALS         ..= [($00A0,$00A2)]   ; TIME: jiffy clock (TI, TI$)
+GLOBALS         ..= [($00C5,$00C6)]   ; LSTX last key, NDX keys in the buffer
+GLOBALS         ..= [($00CB,$00CB)]   ; SFDX key now pressed
+GLOBALS         ..= [($0277,$0280)]   ; KEYD: keyboard buffer
+GLOBALS         ..= [($0289,$0292)]   ; XMAX buffer size, RPTFLG, KOUNT, DELAY,
+                                      ; SHFLAG, LSTSHF, KEYLOG, MODE, AUTODN
+
+;------------------------------------------------------------------------
+; PRIV - the private pieces of $0002-$03FF: the gaps between GLOBALS,
+;       made by the assembler. One entry per REU transfer:
+;       start (2 bytes), length (2 bytes).
+;------------------------------------------------------------------------
+PRIV
+_next           := $0002
+                .for _g in GLOBALS
+                .cerror _g[0] < _next, "GLOBALS: not sorted, overlapping or below $0002"
+                .cerror _g[1] < _g[0], "GLOBALS: last address before first"
+                .cerror _g[1] >= $0100 && _g[0] <= $01FF, "GLOBALS: the stack page must stay private"
+                .cerror _g[1] > $03FF, "GLOBALS: past $03FF"
+                .if _g[0] > _next
+                .word _next, _g[0] - _next
+                .endif
+_next           := _g[1] + 1
+                .next
+                .if _next <= $03FF
+                .word _next, $0400 - _next
+                .endif
+PRIV_SIZE       = * - PRIV
+                .cerror PRIV_SIZE > 252, "GLOBALS: too many pieces for an 8-bit index"
+
+;------------------------------------------------------------------------
 ; XFER_BASIC_XY - save or load a task's private memory to or from its
 ;       REU bank, at the same addresses in the bank:
-;         $0002-$03FF    zero page, stack and KERNAL work area
+;         $0002-$03FF    zero page, stack and KERNAL work area, except
+;                        the GLOBALS (one transfer per PRIV entry)
 ;         VARTAB-STREND  BASIC variables and arrays
 ;         FRETOP-MEMSIZ  BASIC strings
 ;       Enter with JMP, not JSR: it continues at the address in
 ;       XFER_RET, because a load replaces the stack page.
 ; In:   X = bank (task ID), Y = XFER_SAVE or XFER_LOAD
 ;       XFER_RET = where to continue
-; Uses: A
+; Uses: A X
 ; Note: UM_TS and USR_FORK call it with IRQs masked. NEW_TASK saves
 ;       with IRQs on (FORBID held), which is safe: INT puts back
 ;       everything it changes in zero page.
 ;------------------------------------------------------------------------
 XFER_BASIC_XY
-; Transfer $0002-$03FF
                 LDA REU_STATUS          ; clear any old status
 
                 LDA #$3F
                 STA REU_CONTROL
                 LDA #$1F
                 STA REU_IRQMASK
+                STX REU_REUBASE+2       ; bank (autoload keeps it)
 
-                LDA #$03                ; $03FE bytes
-                STA REU_TRANSLEN+1
-                LDA #$FE
-                STA REU_TRANSLEN+0
-                STX REU_REUBASE+2
-
-                LDA #$00
-                STA REU_C64BASE+1
-                STA REU_REUBASE+1
-                LDA #$02
+; Transfer the private pieces of $0002-$03FF
+                LDX #0
+-               LDA PRIV+0,X            ; start, same address in the bank
                 STA REU_C64BASE+0
                 STA REU_REUBASE+0
-
+                LDA PRIV+1,X
+                STA REU_C64BASE+1
+                STA REU_REUBASE+1
+                LDA PRIV+2,X            ; length
+                STA REU_TRANSLEN+0
+                LDA PRIV+3,X
+                STA REU_TRANSLEN+1
                 STY REU_COMMAND
+                INX
+                INX
+                INX
+                INX
+                CPX #PRIV_SIZE
+                BNE -
 
 ; Transfer VARTAB-STREND, if not empty
                 LDA VARTAB+0

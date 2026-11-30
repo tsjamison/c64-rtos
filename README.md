@@ -229,14 +229,15 @@ Some parameters are checked and give ?ILLEGAL QUANTITY ERROR when out of range: 
 Not every possible situation has been tested.
 Requires an REU. Each task uses one 64KB REU bank, up to 16 tasks: a 1MB or larger REU gives 16 tasks, 512KB gives 8, 256KB gives 4 and 128KB gives 2.
 
-I/O isn't protected. Input goes to any running task.
-Each task keeps its own output state.
+I/O isn't protected. Each task keeps its own output state.
+The keyboard is shared: any task can read it, so a program should have only one task reading it at a time.
 
-Each task has its own copy of zero page, the stack, $0200-$03FF, its variables and its strings. The BASIC program text, screen RAM and memory above $A000 are shared. This has some side effects:
+Each task has its own copy of zero page, the stack, $0200-$03FF, its variables and its strings, except for the jiffy clock and the keyboard (see below). The BASIC program text, screen RAM and memory above $A000 are shared. This has some side effects:
 
 * Don't edit or LOAD the BASIC program while other tasks are running. Program text is shared but each task has its own variable pointers, so changing the program corrupts every other task's variables.
-* TI and TI$ are per task. The jiffy clock lives in zero page, so a task's clock only advances while that task is running.
-* The keyboard buffer is per task, so keystrokes can be lost or go to whichever task happens to be running.
+* TI and TI$ are shared by all tasks: one clock that keeps running whichever task is running, and setting TI$ in one task sets it for all.
+* The keyboard buffer and the keyboard scan state are shared, so a key goes into one buffer whichever task is running, and the next GET or INPUT in any task reads it.
+* The shared bytes are listed in GLOBALS in `src/rtos/reu.asm`: $91 (STOP key), $A0-$A2 (clock), $C5-$C6, $CB, $0277-$0280 (keyboard buffer) and $0289-$0292 (keyboard settings and state).
 * WAITM reads its address every jiffy. Avoid registers that change when read, such as the CIA interrupt register at $DC0D.
 
 The border color reflects which current task is running. When no task is ready to run, the border cycles through colors on every pass of the scheduler's idle loop, so idle time shows as stripes in the border.

@@ -94,84 +94,12 @@ USR_HANDLER     JSR AYINT
 ; Switches tasks: no (the child runs when the scheduler picks it)
 ;------------------------------------------------------------------------
 USR_FORK
-; Save the stack pointer
-                SEI
-                TSX
-                TXA
-                LDY TID
-                STA SP0,Y
-
-; Push a fake interrupt frame that starts the child at _forked
-                LDA #>_forked
-                PHA
-                LDA #<_forked
-                PHA
-                LDA #FAKE_P
-                PHA
-                LDA #$00                ; A, X, Y
-                PHA
-                PHA
-                PHA
-
-; Find the next empty slot
-                LDX TID
--               INX
-                CPX MAX_TASKS
-                BNE +
-                LDX #$00
-+               CPX TID
-                BNE +
-                LDX #ERR_OUT_OF_MEMORY  ; every slot is in use
+                JSR FORK
+                BCS _error
+                JMP SNGFLT
+_error          LDX #ERR_OUT_OF_MEMORY  ; every slot is in use
                 JMP ERROR
-+               LDA TASK_STATE0,X
-                BNE -
-                STX NTID
-                LDA #TS_READY
-                STA TASK_STATE0,X
 
-; Start the new task clean: no sleep timer, signals, wait mask or queue left
-; over from the slot's last task, and the parent's priority and co-op.
-; Interrupts are still off, so INT can't post to the slot meanwhile.
-                LDA #$00
-                STA SLEEP0,X
-                STA SLEEP1,X
-                STA SIGNAL0,X
-                STA WAIT0,X
-                STA QHEAD0,X            ; and an empty queue
-                STA QLEN0,X
-                LDA #NO_TASK            ; not writing to a queue
-                STA NQ_TO0,X
-                LDY TID
-                LDA PRI0,Y
-                STA PRI0,X
-                LDA COOP0,Y
-                STA COOP0,X
-                LDA #$01                ; FORBID count 0, plus the 1 the scheduler's
-                STA FORBID0,X           ; PERMIT takes off when it first runs the task
-
-; Duplicate the current task's memory for the new task
-                LDA #<_copied
-                STA XFER_RET
-                LDA #>_copied
-                STA XFER_RET+1
-                LDY #XFER_SAVE
-                JMP XFER_BASIC_XY
-
-_copied         LDY NTID
-                TSX
-                TXA
-                STA SP0,Y
-
-                LDY TID
-                LDX SP0,Y
-                TXS
-                LDY NTID                ; parent gets the new task's ID. Read
-                CLI                     ; before CLI: the scheduler uses NTID
-                JMP SNGFLT
-
-; The new task starts here, from the frame pushed above
-_forked         LDY #NO_TASK            ; new task gets 255
-                JMP SNGFLT
 
 ;------------------------------------------------------------------------
 ; USR(0) - return the running task's ID
@@ -412,14 +340,6 @@ USR_REMTASK     LDX TID
                 JSR GETTASK
 +               TXA
                 TAY
-                SEI
-                JSR COOP_RELEASE        ; free its co-op so its other tasks can run
-                LDA #TS_INVALID
-                STA TASK_STATE0,Y
-                TYA
-                TAX
-                JSR POST_WRITERS        ; writers to its queue give up
-                CLI
-                JSR UM_TS_PROC          ; never comes back if the task ended itself
+                JSR END_TASK
                 LDY #$00
                 JMP SNGFLT

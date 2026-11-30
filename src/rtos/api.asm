@@ -530,37 +530,69 @@ POST_WRITERS    TYA
 ; Note: unlike USR_FORK, does not clear the new task's sleep timer,
 ;       signals and wait mask, or copy the priority and co-op
 ;------------------------------------------------------------------------
+ADD_TASK        LDX #$00
+                BEQ NEW_TASK
+FORK            LDA #<FORKED
+                LDY #>FORKED
+                LDX #$01
 NEW_TASK        JSR FORBID
-
                 STA SCRATCH+0           ; start address
                 STY SCRATCH+1
                 STX FORK_FLAG
+                LDX TID
+-               INX
+                CPX MAX_TASKS
+                BNE +
+                LDX #$00
++               CPX TID
+                BNE +
+                SEC                     ; set error flag - no empty slot found
+                RTS                     ; return error
++               LDA TASK_STATE0,X
+                BNE -
+                STX NTID
+                LDA #TS_READY
+                STA TASK_STATE0,X
+
+; Start the new task clean: no sleep timer, signals, wait mask or queue left
+; over from the slot's last task, and the parent's priority and co-op.
+; Interrupts are still off, so INT can't post to the slot meanwhile.
+                LDA #$00
+                STA SLEEP0,X
+                STA SLEEP1,X
+                STA SIGNAL0,X
+                STA WAIT0,X
+                STA QHEAD0,X            ; and an empty queue
+                STA QLEN0,X
+                LDA #NO_TASK            ; not writing to a queue
+                STA NQ_TO0,X
+                LDY TID
+                LDA PRI0,Y
+                STA PRI0,X
+                LDA COOP0,Y
+                STA COOP0,X
+                LDA #$01                ; FORBID count 0, plus the 1 the scheduler's
+                STA FORBID0,X           ; PERMIT takes off when it first runs the task
 
 ; Save the stack pointer
+                SEI
                 TSX
                 TXA
                 LDY TID
                 STA SP0,Y
 
+; if addtask, then push endtask for RTS
+; and push given address
                 LDA FORK_FLAG
-                BNE _frame              ; FORK: build on the current stack
+                BNE +
 
-; ADD_TASK: start a fresh stack whose final RTS goes to END_TASK
-; (@todo: this overwrites the top of the running task's stack)
-                LDX #$FF
-                TXS
                 .cerror <END_TASK == 0, "END_TASK-1 crosses a page: push >(END_TASK-1)"
-                LDA #>END_TASK
+                LDA #>END_SELF
                 PHA
-                LDA #<END_TASK-1
+                LDA #<END_SELF-1
                 PHA
 
-; Push a fake interrupt frame that starts the new task at SCRATCH
-_frame          LDA FORK_FLAG
-                BEQ +
-                PLA                     ; FORK: drop the caller's return
-                                        ; address (@todo: see FORK)
-                PLA
+; Push a fake interrupt frame that starts the child at _forked
 +               LDA SCRATCH+1
                 PHA
                 LDA SCRATCH+0
@@ -570,36 +602,11 @@ _frame          LDA FORK_FLAG
                 LDA #$00                ; A, X, Y
                 PHA
                 PHA
+                LDA #NO_TASK
                 PHA
 
-; Find the next empty slot
-                LDY TID
--               INY
-                CPY MAX_TASKS
-                BNE +
-                LDY #$00
-+               CPY TID
-                BNE +
-                LDX #ERR_OUT_OF_MEMORY  ; every slot is in use
-                JMP ERROR
-+               LDA TASK_STATE0,Y
-                BNE -
-
-                STY NTID
-                LDA #TS_READY
-                STA TASK_STATE0,Y
-                LDA #$00                ; empty queue
-                STA QHEAD0,Y
-                STA QLEN0,Y
-                LDA #NO_TASK            ; not writing to a queue
-                STA NQ_TO0,Y
-                LDA #$01                ; FORBID count 0, plus the 1 the scheduler's
-                STA FORBID0,Y           ; PERMIT takes off when it first runs the task
-                TSX
-                TXA
-                STA SP0,Y
-
 ; Duplicate the current task's memory for the new task
+                LDX NTID
                 LDA #<_copied
                 STA XFER_RET
                 LDA #>_copied
@@ -607,10 +614,19 @@ _frame          LDA FORK_FLAG
                 LDY #XFER_SAVE
                 JMP XFER_BASIC_XY
 
-_copied         LDY TID
+_copied         LDY NTID
+                TSX
+                TXA
+                STA SP0,Y
+
+                LDY TID
                 LDX SP0,Y
                 TXS
+                LDY NTID                ; parent gets the new task's ID. Read
                 JSR PERMIT
+                CLI                     ; before CLI: the scheduler uses NTID
+                CLC
+FORKED          RTS
 
 ;------------------------------------------------------------------------
 ; GET_TID - get the running task's ID.
@@ -621,46 +637,23 @@ _copied         LDY TID
 GET_TID         LDY TID
                 RTS
 
-;------------------------------------------------------------------------
-; FORK - start a copy of the running task. The parent returns to the
-;       caller with its own ID in Y.
-;       @todo The child starts at GET_TID, but its RTS skips the caller
-;       and returns to the caller's caller: NEW_TASK drops the caller's
-;       return address before building the child's frame.
-; In:   -
-; Out:  Y = task ID: the parent gets its own ID, the child the new ID
-; Uses: A X Y
-; Errors: see NEW_TASK
-;------------------------------------------------------------------------
-FORK            LDA #<GET_TID           ; the child starts at GET_TID
-                LDY #>GET_TID
-                LDX #$FF                ; non-zero: FORK
-                JMP NEW_TASK
 
-;------------------------------------------------------------------------
-; ADD_TASK - start a new task at an address.
-;       @todo Update ADD_TASK to work correctly
-; In:   A = start address lo, Y = start address hi
-; Out:  Y = task ID
-; Uses: A X Y
-; Errors: see NEW_TASK
-;------------------------------------------------------------------------
-ADD_TASK        LDX #$00                ; 0: ADD_TASK
-                JMP NEW_TASK
 
 ;------------------------------------------------------------------------
 ; END_TASK - end the running task. Does not return.
 ;       @todo NEEDS UPDATING
-; In:   -
+; In:   Y = task ID to end
 ; Switches tasks: yes
 ;------------------------------------------------------------------------
-END_TASK        LDY TID
-                SEI
-                JSR COOP_RELEASE        ; free its co-op first
+END_SELF        LDY TID
+END_TASK        SEI
+                JSR COOP_RELEASE        ; free its co-op so its other tasks can run
                 LDA #TS_INVALID
                 STA TASK_STATE0,Y
                 TYA
                 TAX
                 JSR POST_WRITERS        ; writers to its queue give up
                 CLI
-                JSR UM_TS_PROC          ; never comes back
+                JSR UM_TS_PROC          ; never comes back if the task ended itself
+                RTS
+

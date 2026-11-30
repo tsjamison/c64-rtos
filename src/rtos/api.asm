@@ -516,26 +516,53 @@ POST_WRITERS    TYA
 
 
 ;------------------------------------------------------------------------
-; NEW_TASK - common code for FORK and ADD_TASK.
-;       Builds an interrupt frame that starts the new task at the given
-;       address, finds a free task slot, and copies the running task's
-;       memory into the new task's REU bank. Empties the new task's
-;       queue.
+; ADD_TASK - start a new task at an address.
+;       The new task gets a copy of the caller's memory, the caller's
+;       priority and co-op, and A = X = 0, Y = $FF. Its stack starts
+;       below the caller's current stack, so it has that much less
+;       room. When its code ends with RTS, it goes to END_SELF and the
+;       task ends. Sharing the caller's co-op, it can't run until the
+;       caller waits or yields, or moves it to another co-op.
 ; In:   A = start address lo, Y = start address hi
-;       X = non-zero for FORK, 0 for ADD_TASK
-; Out:  Y = task ID (see FORK). Falls through into GET_TID.
+; Out:  C clear: Y = the new task's ID
+;       C set: no free task slot (nothing changed)
 ; Uses: A X Y
-; Errors: no free slot -> BASIC ?OUT OF MEMORY ERROR (does not return,
-;       and FORBID is still held)
-; Note: unlike USR_FORK, does not clear the new task's sleep timer,
-;       signals and wait mask, or copy the priority and co-op
+; Note: ends with CLI
 ;------------------------------------------------------------------------
 ADD_TASK        LDX #$00
                 BEQ NEW_TASK
+
+;------------------------------------------------------------------------
+; FORK - start a copy of the running task, like fork(). Both copies
+;       return to the caller: the parent with the new task's ID, the
+;       new task with $FF. The new task gets the caller's priority and
+;       co-op, so it can't run until the caller waits or yields, or
+;       moves it to another co-op.
+; In:   -
+; Out:  C clear: Y = the new task's ID in the parent, $FF in the child
+;       C set: no free task slot (nothing changed)
+; Uses: A X Y
+; Note: ends with CLI
+;------------------------------------------------------------------------
 FORK            LDA #<FORKED
                 LDY #>FORKED
                 LDX #$01
+                                        ; falls through
+;------------------------------------------------------------------------
+; NEW_TASK - common code for FORK and ADD_TASK: find a free slot, set
+;       it up like a new task (no sleep timer, signals, wait mask or
+;       queue; the caller's priority and co-op), push an interrupt frame
+;       that starts the new task at the given address, below the
+;       caller's own stack, and copy the caller's memory to the new
+;       task's REU bank. IRQs are masked from the slot search on.
+; In:   A = start address lo, Y = start address hi
+;       X = non-zero for FORK, 0 for ADD_TASK (whose frame also returns
+;       to END_SELF)
+; Out:  as FORK and ADD_TASK
+;------------------------------------------------------------------------
 NEW_TASK        JSR FORBID
+                SEI                     ; INT must not post to the slot
+                                        ; while it is being cleared
                 STA SCRATCH+0           ; start address
                 STY SCRATCH+1
                 STX FORK_FLAG
@@ -546,6 +573,7 @@ NEW_TASK        JSR FORBID
                 LDX #$00
 +               CPX TID
                 BNE +
+                JSR PERMIT              ; undo the FORBID above (and CLI)
                 SEC                     ; set error flag - no empty slot found
                 RTS                     ; return error
 +               LDA TASK_STATE0,X
@@ -556,7 +584,7 @@ NEW_TASK        JSR FORBID
 
 ; Start the new task clean: no sleep timer, signals, wait mask or queue left
 ; over from the slot's last task, and the parent's priority and co-op.
-; Interrupts are still off, so INT can't post to the slot meanwhile.
+; Interrupts are off, so INT can't post to the slot meanwhile.
                 LDA #$00
                 STA SLEEP0,X
                 STA SLEEP1,X
@@ -575,7 +603,6 @@ NEW_TASK        JSR FORBID
                 STA FORBID0,X           ; PERMIT takes off when it first runs the task
 
 ; Save the stack pointer
-                SEI
                 TSX
                 TXA
                 LDY TID
@@ -586,13 +613,14 @@ NEW_TASK        JSR FORBID
                 LDA FORK_FLAG
                 BNE +
 
-                .cerror <END_TASK == 0, "END_TASK-1 crosses a page: push >(END_TASK-1)"
+                .cerror <END_SELF == 0, "END_SELF-1 crosses a page: push >(END_SELF-1)"
                 LDA #>END_SELF
                 PHA
                 LDA #<END_SELF-1
                 PHA
 
-; Push a fake interrupt frame that starts the child at _forked
+; Push a fake interrupt frame that starts the new task at SCRATCH
+; (FORKED for FORK), with A = X = 0 and Y = $FF
 +               LDA SCRATCH+1
                 PHA
                 LDA SCRATCH+0
@@ -623,10 +651,9 @@ _copied         LDY NTID
                 LDX SP0,Y
                 TXS
                 LDY NTID                ; parent gets the new task's ID. Read
-                JSR PERMIT
-                CLI                     ; before CLI: the scheduler uses NTID
-                CLC
-FORKED          RTS
+                JSR PERMIT              ; it before PERMIT's CLI: the
+                CLC                     ; scheduler uses NTID
+FORKED          RTS                     ; FORK's new task starts here
 
 ;------------------------------------------------------------------------
 ; GET_TID - get the running task's ID.
@@ -640,13 +667,22 @@ GET_TID         LDY TID
 
 
 ;------------------------------------------------------------------------
-; END_TASK - end the running task. Does not return.
-;       @todo NEEDS UPDATING
-; In:   Y = task ID to end
+; END_TASK - end a task: free its co-op, mark its slot unused, and
+;       tell tasks waiting to send to its queue that it has ended.
+;       END_SELF ends the running task; an ADD_TASK task's final RTS
+;       goes there, which is the usual way for an ML task to end.
+; In:   Y = task ID (END_TASK only)
+; Out:  ending the running task: does not return
+;       ending another task: C clear
+;       C set: Y is not a task ID (nothing changed)
+; Uses: A X Y
 ; Switches tasks: yes
 ;------------------------------------------------------------------------
 END_SELF        LDY TID
-END_TASK        SEI
+END_TASK        CPY MAX_TASKS
+                BCC +
+                RTS                     ; C set: not a task ID
++               SEI
                 JSR COOP_RELEASE        ; free its co-op so its other tasks can run
                 LDA #TS_INVALID
                 STA TASK_STATE0,Y
@@ -655,5 +691,6 @@ END_TASK        SEI
                 JSR POST_WRITERS        ; writers to its queue give up
                 CLI
                 JSR UM_TS_PROC          ; never comes back if the task ended itself
+                CLC
                 RTS
 

@@ -29,7 +29,7 @@ The following RTOS BASIC functions are implemented:
 | DQ         | USR(12)[,TIMEOUT]     | DeQueue the next message from own queue   |
 | MAXTASKS   | USR(13)               | Maximum number of tasks                   |
 | STATE      | USR(14),TASK          | Returns Task State of TASK                |
-| SETQTM     | USR(5),TASK[,QUANTUM] | Get/Set Task Quantum. 1=FreeRTOS, 4=AmigaOS 2.0+, 16=AmigaOS 1.3 |
+| SETQTM     | USR(15),TASK[,QUANTUM] | Get/Set Task Quantum. 1=FreeRTOS, 4=AmigaOS 2.0+, 16=AmigaOS 1.3 |
 
 
 ### USR(0) - GET TASK ID
@@ -81,24 +81,36 @@ if the task ID is not provided.
 Parameters: Task ID (Optional)  
 Returns: 0
 
-### USR(5),TASK,PRI - Set Priority
-Sets the priority of the task given by the parameter.
+### USR(5),TASK[,PRI] - Get/Set Priority
+Gets or sets the priority of the task given by the parameter.
 The next task that is ready task with the highest priority
 will be scheduled to run.
 
-Parameters: Task ID, Priority  
-Returns: Previous priority
+Parameters: Task ID, and optionally the new priority. Without it, the priority is left as it is.  
+Returns: The priority before the call
 
-### USR(6),TASK,COOP - Set Co-op
-Sets the co-op of the task given by the parameter.
+Example:
+```
+p=usr(5),t:rem get task t's priority
+o=usr(5),t,2:rem set it to 2; o = the old priority
+```
+
+### USR(6),TASK[,COOP] - Get/Set Co-op
+Gets or sets the co-op of the task given by the parameter.
 A task can not interrupt another task in the same co-op, but may interrupt tasks in other co-ops.
 
 Co-ops are numbered 0-15; any other value gives ?ILLEGAL QUANTITY ERROR. Every task starts in co-op 0, so tasks are cooperative until they are put in different co-ops.
 
 A co-op is held by the task in it that last ran, until that task waits, yields or ends. While it is held, the other tasks in that co-op can't run, even if the holder is pre-empted by a task in another co-op. Moving a task to another co-op releases the old one.
 
-Parameters: Task ID, Co-op (0-15)  
-Returns: Previous co-op
+Parameters: Task ID, and optionally the new co-op (0-15). Without it, the task stays where it is.  
+Returns: The co-op before the call
+
+Example:
+```
+c=usr(6),t:rem get task t's co-op
+o=usr(6),t,t:rem move it to its own co-op; o = the old one
+```
 
 ### USR(7),MASK - Wait
 This function will cause the current task to suspend waiting for

@@ -49,8 +49,8 @@ USRTBL          .word USR_GETTID-1      ; USR(0)
                 .word USR_FORBID-1      ; USR(2)
                 .word USR_PERMIT-1      ; USR(3)
                 .word USR_REMTASK-1     ; USR(4)[,TASK]
-                .word USR_SETPRI-1      ; USR(5),TASK,PRI
-                .word USR_SETCOOP-1     ; USR(6),TASK,COOP
+                .word USR_SETPRI-1      ; USR(5),TASK[,PRI]
+                .word USR_SETCOOP-1     ; USR(6),TASK[,COOP]
                 .word USR_WAIT-1        ; USR(7),MASK
                 .word USR_SIGNAL-1      ; USR(8),TASK,SIG_SET
                 .word USR_SLEEP-1       ; USR(9),JIFFIES
@@ -148,10 +148,15 @@ USR_STATE       JSR GETTASK
                 JMP SNGFLT
 
 ;------------------------------------------------------------------------
-; USR(5),TASK,PRI - set the task's priority. Returns the old priority.
+; USR(5),TASK[,PRI] - get or set the task's priority. With ",PRI",
+;       sets it; without, leaves it. Either way, returns the priority
+;       the task had before the call.
 ;------------------------------------------------------------------------
 USR_SETPRI      JSR GETTASK
-                JSR GET_PRI             ; Y = old priority
+                JSR GET_PRI             ; Y = current priority
+                JSR CHRGOT              ; (keeps X and Y)
+                CMP #','
+                BNE _get                ; no ",PRI": just return it
                 TYA
                 PHA
                 TXA                     ; task ID
@@ -163,22 +168,19 @@ USR_SETPRI      JSR GETTASK
                 JSR SET_PRI
                 PLA
                 TAY                     ; Y = old priority
-                JMP SNGFLT
+_get            JMP SNGFLT
 
 ;------------------------------------------------------------------------
-; USR_GETPRI - not reachable: not in USRTBL
-;------------------------------------------------------------------------
-USR_GETPRI      JSR GETTASK
-                JSR GET_PRI             ; Y = priority of task X
-                JMP SNGFLT
-
-;------------------------------------------------------------------------
-; USR(6),TASK,COOP - move the task to a co-op (0-15). Returns the old
-;       co-op.
+; USR(6),TASK[,COOP] - get the task's co-op, or move it to another
+;       (0-15). With ",COOP", moves it; without, leaves it. Either way,
+;       returns the co-op the task was in before the call.
 ; Errors: ?ILLEGAL QUANTITY ERROR for a co-op above 15
 ;------------------------------------------------------------------------
 USR_SETCOOP     JSR GETTASK
-                JSR GET_COOP            ; Y = old co-op
+                JSR GET_COOP            ; Y = current co-op
+                JSR CHRGOT              ; (keeps X and Y)
+                CMP #','
+                BNE _get                ; no ",COOP": just return it
                 TYA
                 PHA
                 TXA                     ; task ID
@@ -193,7 +195,7 @@ USR_SETCOOP     JSR GETTASK
                 JSR SET_COOP
                 PLA
                 TAY                     ; Y = old co-op
-                JMP SNGFLT
+_get            JMP SNGFLT
 
 ;------------------------------------------------------------------------
 ; USR(7),MASK - wait for any signal in MASK. Always passes through the

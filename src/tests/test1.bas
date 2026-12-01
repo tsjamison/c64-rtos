@@ -17,6 +17,12 @@
 310 n$="usr(5) returns old priority":ok=a=0 and b=3:gosub 9000
 320 a=usr(6),0,7:b=usr(6),0,0
 330 n$="usr(6) returns old co-op":ok=a=0 and b=7:gosub 9000
+340 a=usr(5),0,4:b=usr(5),0:c=usr(5),0,0
+345 n$="usr(5),task gets pri, leaves it":ok=a=0 and b=4 and c=4:gosub 9000
+350 a=usr(6),0,5:b=usr(6),0:c=usr(6),0,0
+355 n$="usr(6),task gets co-op, leaves it":ok=a=0 and b=5 and c=5:gosub 9000
+360 b=usr(5),0:print"";:c=usr(6),0+0:n$="get form followed by more code"
+365 ok=b=0 and c=0:gosub 9000
 400 a=usr(8),0,1:b=usr(8),0,2
 410 n$="usr(8) returns signal set":ok=a=1 and b=3:gosub 9000
 500 a=usr(11)"abc",0:n$="usr(11) abc returns 3":ok=a=3:gosub 9000

@@ -40,7 +40,7 @@ python3 src/tests/bas2prg.py src/tests/test1.bas release/test1
 
 | Program | Covers | Checks |
 | --- | --- | --- |
-| `test1` | `USR(0)`, `(2)`, `(3)`, `(5)`, `(6)`, `(8)`, `(11)`, `(12)`, `(13)`, `(14)` with a single task | Task ID, max tasks, task state, FORBID/PERMIT nesting, old priority and co-op returned, signal set returned, sending and receiving a message, an empty message, a 15-byte message filling its own queue and the next send returning -1, message boundaries kept, two 7-byte messages filling the queue and wrapping round |
+| `test1` | `USR(0)`, `(2)`, `(3)`, `(5)`, `(6)`, `(8)`, `(11)`, `(12)`, `(13)`, `(14)` with a single task | Task ID, max tasks, task state, FORBID/PERMIT nesting, old priority and co-op returned, `USR(5),TASK` and `USR(6),TASK` getting the value without changing it, signal set returned, sending and receiving a message, an empty message, a 15-byte message filling its own queue and the next send returning -1, message boundaries kept, two 7-byte messages filling the queue and wrapping round |
 | `test2` | `USR(1)`, `USR(4)`, `USR(14)` | Parent and child return values, child's copy of the parent's variables, a task ending itself, ending another task, a freed slot reused, a child starting with its parent's priority and co-op |
 | `test3` | `USR(9)` | 1s and 5s sleeps timed with the CIA TOD clock, timer signal returned, other tasks running during a sleep, `USR(9),0` yielding, two sleepers waking in order |
 | `test4` | `USR(7)`, `USR(8)` | Wait state, signals outside the mask not waking, the waking signal returned, a pending signal ending a wait at once, unmatched signals kept, yield, application signal 8 |
@@ -57,7 +57,7 @@ Most `knownbugs` choices hang or crash the machine while their issue is open. Re
 
 ### Results with the Nov 22 code
 
-Run headless in VICE on Nov 22, with message queues (`claude/queue-spec.md` in the project): all 93 checks pass. `test10` (Nov 30) adds 14 machine-language checks and `test11` 4 checks of the shared clock and keyboard: all 111 pass. `knownbugs` choice 6 gives `?ILLEGAL QUANTITY ERROR` as expected.
+Run headless in VICE on Nov 22, with message queues (`claude/queue-spec.md` in the project): all 93 checks pass. `test10` (Nov 30) adds 14 machine-language checks and `test11` 4 checks of the shared clock and keyboard. With the get forms of `USR(5)` and `USR(6)` (Dec 1, 3 more checks in `test1`), all 114 pass. `knownbugs` choice 6 gives `?ILLEGAL QUANTITY ERROR` as expected.
 
 `knownbugs` on the same day:
 

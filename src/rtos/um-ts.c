@@ -35,9 +35,13 @@ void COOP_RELEASE(y) {
 }
 
 // Entered with an interrupt frame on the stack: from INT on an IRQ
-// while ts_enable is 0 (pre-emption), or from UM_TS_PROC.
+// while ts_enable is 0 (pre-emption), or from UM_TS_PROC. INT doesn't
+// enter it while the task is inside the BASIC interpreter: it sets
+// pending, and GONE_HOOK (the IGONE vector) calls UM_TS_PROC before
+// the task's next statement.
 void UM_TS(void) {
 	FORBID();				// ts_enable++
+	pending = false;			// any put-off switch is made now
 
 	for (;;) {	// UM_TS._loop
 		ntid = NO_TASK;

@@ -78,6 +78,8 @@ UM_TS_PROC      TSX
 ;------------------------------------------------------------------------
 UM_TS
                 JSR FORBID
+                LDA #$00                ; any switch INT put off is being
+                STA PENDING             ; made now
 
 _loop           LDA #NO_TASK
                 STA NTID

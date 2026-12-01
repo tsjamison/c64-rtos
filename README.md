@@ -270,6 +270,10 @@ Each task has its own copy of zero page, the stack, $0200-$03FF, its variables a
 * TI and TI$ are shared by all tasks: one clock that keeps running whichever task is running, and setting TI$ in one task sets it for all.
 * The keyboard buffer and the keyboard scan state are shared, so a key goes into one buffer whichever task is running, and the next GET or INPUT in any task reads it.
 * The shared bytes are listed in GLOBALS in `src/rtos/reu.asm`: $91 (STOP key), $A0-$A2 (clock), $C5-$C6, $CB, $0277-$0280 (keyboard buffer) and $0289-$0292 (keyboard settings and state).
+* A BASIC task is only switched between statements, or while it waits in the KERNAL (INPUT, GET, the READY prompt). In the middle of a statement BASIC can have live data outside the memory a task switch saves, for example while it collects garbage. When a switch is due, the RTOS makes it before the task's next statement, using BASIC's IGONE vector ($0308). Machine-language tasks are switched at once.
+* So a long statement delays task switches, even to a higher-priority task, until it ends. Garbage collection can take a second or more with many strings. Avoid BASIC's own WAIT statement, which never ends a statement until its condition is met, so nothing else runs meanwhile: use USR(10) instead.
+* A BASIC extension that hooks IGONE should be installed before SYS 49152, so the RTOS chains to it.
+* A task switch saves a task's variables (VARTAB-STREND) and strings (FRETOP-MEMSIZ), plus 512 bytes below FRETOP, so that a temporary string being printed when a switch happens isn't garbled. Bigger string space means slower task switches.
 * WAITM reads its address every jiffy. Avoid registers that change when read, such as the CIA interrupt register at $DC0D.
 
 The border color reflects which current task is running. When no task is ready to run, the border cycles through colors on every pass of the scheduler's idle loop, so idle time shows as stripes in the border.

@@ -36,6 +36,8 @@ VIC_BKGND       = $D021         ; background colour
 ;------------------------------------------------------------------------
 MXTASKS         = 16            ; most tasks supported (one REU bank each)
 MXCOOPS         = 16            ; co-ops 0-15, one owner byte each
+DEF_QUANTUM     = 4             ; task 0's quantum in jiffies (as AmigaOS 2.0+);
+                                ; new tasks inherit their parent's
 QSIZE           = 16            ; bytes in each task's queue
 QMSGMAX         = QSIZE-1       ; longest message: a length byte + 15 bytes
 
@@ -200,6 +202,9 @@ _installed
                 BPL -
                 LDA #TS_RUN
                 STA TASK_STATE0
+                LDA #DEF_QUANTUM        ; task 0's quantum, and a full one
+                STA QUANTUM0            ; to start with
+                STA ELAPSED
                 LDX #MXTASKS-1          ; no task is writing to a queue
                 LDA #NO_TASK
 -               STA NQ_TO0,X
@@ -332,6 +337,13 @@ _next_task      DEX
                 LDA INT_POKER+1
                 STA POKER+1
 
+; Count down the running task's quantum. It counts while FORBID is
+; held too, so a quantum that runs out then ends at the first chance
+; after PERMIT.
+                LDA ELAPSED
+                BEQ +
+                DEC ELAPSED
++
                 LDA TS_ENABLE           ; 0 means task switching enabled
                 BNE _chain
 
@@ -386,10 +398,14 @@ EORMSK0         .fill MXTASKS   ; WAITM EOR mask
 ANDMSK0         .fill MXTASKS   ; WAITM AND mask
 WAITM0          .fill MXTASKS   ; WAITM result
 FORBID0         .fill MXTASKS   ; saved TS_ENABLE (FORBID level)
+QUANTUM0        .fill MXTASKS   ; quantum in jiffies, 0 = no time limit
 
 TID             .byte ?         ; running task
 NTID            .byte ?         ; next task (scheduler, FORK)
 MXPRI           .byte ?         ; scheduler: best priority found so far
+KEEP            .byte ?         ; scheduler: non-zero = the running task is the
+                                ;   best so far and keeps ties (quantum left)
+ELAPSED         .byte ?         ; jiffies left in the running task's quantum
 
 QHEAD0          .fill MXTASKS   ; queue: offset of the next byte to read, 0-15
 QLEN0           .fill MXTASKS   ; queue: bytes waiting, 0-16
@@ -398,6 +414,7 @@ NQ_LEN0         .fill MXTASKS   ; ENQUEUE: message length
 NQ_ADRL0        .fill MXTASKS   ; ENQUEUE: address of the message, lo
 NQ_ADRH0        .fill MXTASKS   ;   and hi
 
+                .align 2        ; JMP (vector) must not sit at $xxFF (6502 bug)
 OLD_IRQ         .word ?         ; previous IRQ handler, INT chains to it
 
 ; SCRATCH - shared scratch word. Only for code that holds FORBID (or
@@ -413,6 +430,7 @@ DEQUEUE_L       .byte ?         ; DQ_COPY scratch: length (FORBID held)
 QWOKE           .byte ?         ; POST_WRITERS scratch (IRQs masked)
 COOP_OWNER      .fill MXCOOPS   ; task holding each co-op, COOP_FREE = free
 
+                .align 2        ; JMP (vector) must not sit at $xxFF (6502 bug)
 XFER_RET        .word ?         ; where XFER_BASIC_XY returns to
 INT_POKER       .word ?         ; INT scratch: saved POKER
 

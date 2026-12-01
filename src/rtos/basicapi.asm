@@ -59,6 +59,7 @@ USRTBL          .word USR_GETTID-1      ; USR(0)
                 .word USR_DQ-1          ; USR(12)
                 .word USR_MAXTASKS-1    ; USR(13)
                 .word USR_STATE-1       ; USR(14),TASK
+                .word USR_QUANTUM-1     ; USR(15),TASK[,QUANTUM]
 USRTBL_END
 
 ;------------------------------------------------------------------------
@@ -168,6 +169,32 @@ USR_SETPRI      JSR GETTASK
                 JSR SET_PRI
                 PLA
                 TAY                     ; Y = old priority
+_get            JMP SNGFLT
+
+;------------------------------------------------------------------------
+; USR(15),TASK[,QUANTUM] - get or set the task's quantum: the jiffies
+;       it may run before a task of equal priority in another co-op can
+;       take over. 0 = no time limit (it runs until it waits or yields,
+;       or a higher priority pre-empts it). New tasks inherit their
+;       parent's; task 0 starts with 4. Returns the quantum before the
+;       call.
+;------------------------------------------------------------------------
+USR_QUANTUM     JSR GETTASK
+                JSR GET_QUANTUM         ; Y = current quantum
+                JSR CHRGOT              ; (keeps X and Y)
+                CMP #','
+                BNE _get                ; no ",QUANTUM": just return it
+                TYA
+                PHA
+                TXA                     ; task ID
+                PHA
+                JSR COMBYT              ; X = new quantum
+                PLA
+                TAY                     ; Y = task ID
+                TXA                     ; A = new quantum
+                JSR SET_QUANTUM
+                PLA
+                TAY                     ; Y = old quantum
 _get            JMP SNGFLT
 
 ;------------------------------------------------------------------------

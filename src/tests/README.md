@@ -4,7 +4,7 @@ BASIC programs that exercise `USR(0)`–`USR(14)`. Each program prints one `pass
 
 ## Running
 
-The built programs are in `release/` next to `rtos`: `test1` to `test11` and `knownbugs`. `test10` also loads `test10ml`, its machine-language part. Each one starts with `load"rtos",8,1`, so `rtos` must be on device 8, the same way `demo` works.
+The built programs are in `release/` next to `rtos`: `test1` to `test12` and `knownbugs`. `test12` also loads `test12ml`. `test10` also loads `test10ml`, its machine-language part. Each one starts with `load"rtos",8,1`, so `rtos` must be on device 8, the same way `demo` works.
 
 ```
 load"test1",8
@@ -20,7 +20,7 @@ You need an REU. Test 5's second part needs at least 10 tasks (a 512KB REU), and
 ```
 bash tools/setup-vice.sh                 # once per session: unpacks 64tass and VICE into ~/opt
 python3 tools/c64run.py test1            # one test
-python3 tools/c64run.py --all            # test1..test11 and a summary
+python3 tools/c64run.py --all            # test1..test12 and a summary
 python3 tools/c64run.py knownbugs --keys '3\n' --until error
 python3 tools/c64run.py knownbugs --keys '1\n' --until error --regs
 ```
@@ -32,6 +32,7 @@ To rebuild a PRG without VS64:
 ```
 python3 src/tests/bas2prg.py src/tests/test1.bas release/test1
 64tass -o release/test10ml src/tests/test10.asm      # test10's ML part
+64tass -o release/test12ml src/tests/test12.asm      # test12's ML part
 ```
 
 `bas2prg.py --check file.bas` only reports problems: lines out of order, lines over 80 screen characters and unbalanced quotes.
@@ -51,13 +52,14 @@ python3 src/tests/bas2prg.py src/tests/test1.bas release/test1
 | `test9` | Former open issues | The FORBID count leaking into another task across a wait, or outliving a task that ends while forbidden; a reused slot inheriting the old task's timer, signals and priority; a queue signal with an empty queue; two waiting `USR(12)` calls keeping their own lengths; `USR(12),0` overwriting strings |
 | `test10` | The machine-language jump table: FORK, ADD_TASK, END_TASK, GET_TID | Called with `SYS` from routines in `test10.asm` (loaded at `$CE00`). FORK: the parent returns with the new ID, the child runs its own code and gets its ID from GET_TID. END_TASK ends another task, and a bad ID returns carry set. ADD_TASK: the parent returns, the task starts with Y = 255 and ends at its final `RTS`. FORK with no free slot returns carry set and leaves the FORBID level as it was |
 | `test11` | Memory shared by all tasks (GLOBALS) | TI keeps counting while the task sleeps and another runs, TI$ set by one task shows in another, a key put in the buffer by one task is read by another's GET |
+| `test12` | `USR(15)` quantum | Task 0 starts with 4, get and set, FORK and ADD_TASK inheriting it. Two busy machine-language tasks (`test12.asm`) of equal priority in their own co-ops count each takeover for 2 seconds: about 120 switches with quantum 1, about 30 with 4, none with 0. The main task, one priority higher, still wakes from a sleep on time while a quantum-0 task runs |
 | `knownbugs` | Issues a test can't check safely | A menu: FORK with no free slot, `USR(200)`, a task ID past the arrays, a co-op over 15, the idle border stripes, a 16-byte `USR(11)` message. Each choice says what fixed and open look like |
 
 Most `knownbugs` choices hang or crash the machine while their issue is open. Reset after each.
 
 ### Results with the Nov 22 code
 
-Run headless in VICE on Nov 22, with message queues (`claude/queue-spec.md` in the project): all 93 checks pass. `test10` (Nov 30) adds 14 machine-language checks and `test11` 4 checks of the shared clock and keyboard. With the get forms of `USR(5)` and `USR(6)` (Dec 1, 3 more checks in `test1`), all 114 pass. `knownbugs` choice 6 gives `?ILLEGAL QUANTITY ERROR` as expected.
+Run headless in VICE on Nov 22, with message queues (`claude/queue-spec.md` in the project): all 93 checks pass. `test10` (Nov 30) adds 14 machine-language checks and `test11` 4 checks of the shared clock and keyboard. With the get forms of `USR(5)` and `USR(6)` (Dec 1, 3 more checks in `test1`), all 114 pass. With quantum (`test12`, 8 checks), all 122 pass. `knownbugs` choice 6 gives `?ILLEGAL QUANTITY ERROR` as expected.
 
 `knownbugs` on the same day:
 

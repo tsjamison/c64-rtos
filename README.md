@@ -235,9 +235,29 @@ Parameters:
     TASK - Task ID to get task state  
 Returns: task state
 
+### USR(15),TASK[,QUANTUM] - Get/Set Quantum
+Gets or sets the task's quantum: how many jiffies it may run before a task of the same priority in another co-op can take over.
+
+* A higher-priority task pre-empts at once, whatever the quantum.
+* A quantum of 0 means no time limit: the task runs until it waits, yields or ends, or a higher priority pre-empts it. Tasks of equal or lower priority don't run meanwhile.
+* Task 0 starts with 4, like AmigaOS 2.0+. A new task (USR(1), ADD_TASK) gets its parent's quantum.
+* A task gets a full quantum each time it is switched in. A new value takes effect from its next quantum.
+* While a task has quantum left, it keeps the CPU even when a task of the same priority is woken by a signal: that task runs when the quantum ends.
+
+Larger quanta mean fewer task switches, and so less time spent copying task memory to and from the REU.
+
+Parameters: Task ID, and optionally the new quantum (0-255 jiffies)  
+Returns: The quantum before the call
+
+Example:
+```
+q=usr(15),t:rem get task t's quantum
+o=usr(15),t,1:rem switch every jiffy, like FreeRTOS
+```
+
 ## Notes
 
-Some parameters are checked and give ?ILLEGAL QUANTITY ERROR when out of range: the USR number (0-14), task IDs (0 to USR(13)-1) for USR(4), USR(5), USR(6), USR(8), USR(11) and USR(14), co-op numbers (0-15) and USR(11) message lengths (0-15). Other values, such as priorities and signal masks, are not checked.
+Some parameters are checked and give ?ILLEGAL QUANTITY ERROR when out of range: the USR number (0-15), task IDs (0 to USR(13)-1) for USR(4), USR(5), USR(6), USR(8), USR(11), USR(14) and USR(15), co-op numbers (0-15) and USR(11) message lengths (0-15). Other values, such as priorities and signal masks, are not checked.
 Not every possible situation has been tested.
 Requires an REU. Each task uses one 64KB REU bank, up to 16 tasks: a 1MB or larger REU gives 16 tasks, 512KB gives 8, 256KB gives 4 and 128KB gives 2.
 

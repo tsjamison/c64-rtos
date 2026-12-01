@@ -5,6 +5,9 @@
 // coop_owner[c] is the task holding co-op c, or COOP_FREE (0xFF).
 // ts_enable is the running task's FORBID level; forbid0[t] keeps
 // each other task's level while it is switched out.
+// quantum[t] is task t's quantum in jiffies (0 = no limit); elapsed
+// is what is left of the running task's, counted down by INT on every
+// IRQ (FORBID or not) before it decides whether to enter UM_TS.
 
 // Entry for voluntary switches (WAIT, SIGNAL, a queue read that
 // frees room, END_TASK, USR(4)). Fakes the frame an IRQ would
@@ -39,6 +42,7 @@ void UM_TS(void) {
 	for (;;) {	// UM_TS._loop
 		ntid = NO_TASK;
 		mxpri = 0;
+		keep = false;
 
 		// 1. Wake WAITing tasks whose signals have arrived.
 		// Whether their co-op lets them run is decided below.
@@ -54,24 +58,29 @@ void UM_TS(void) {
 		// starts with tid itself, which counts only if it is
 		// READY again: a lone task waking from a sleep or a
 		// yield is picked here.
+		// While it has quantum left, it keeps ties (keep).
 		y = tid;
 		if (task_state[y] == TS_RUN && COOP_OK(y)) {
 			ntid = y;
 			mxpri = pri[y];
+			keep = quantum[y] == 0 || elapsed != 0;
 			goto next;
 		}
 
 		// Scan down from y, wrapping from 0 to MAX_TASKS-1, and
 		// stop on getting back to tid, so tid+1 is looked at
-		// last. ">=" means that on a tie the task scanned last
-		// wins: equal priorities in different co-ops take turns
-		// in ascending order (round robin).
+		// last. A higher priority always wins. An equal one wins
+		// unless the running task keeps ties; then the task
+		// scanned last wins: equal priorities in different co-ops
+		// take turns in ascending order (round robin), each for
+		// its quantum.
 		for (;;) {
 			if (task_state[y] == TS_READY
-			 && pri[y] >= mxpri
+			 && (pri[y] > mxpri || (pri[y] == mxpri && !keep))
 			 && COOP_OK(y)) {
 				ntid = y;
 				mxpri = pri[y];
+				keep = false;	// the running task is no longer the best
 			}
 		next:	y--;			// UM_TS._next
 			if (y < 0)
@@ -91,11 +100,15 @@ void UM_TS(void) {
 	}
 
 	// 4. A pre-empted task goes back to READY but keeps its co-op.
-	// The chosen task becomes RUN and takes its co-op.
+	// The chosen task becomes RUN and takes its co-op, and a full
+	// quantum, unless it is the running task keeping the CPU with
+	// time left.
 	if (task_state[tid] == TS_RUN)
 		task_state[tid] = TS_READY;
 	task_state[ntid] = TS_RUN;
 	coop_owner[coop[ntid]] = ntid;
+	if (!keep)
+		elapsed = quantum[ntid];
 
 	if (ntid != tid) {
 		// Swap tasks. Each task keeps its own FORBID level

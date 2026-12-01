@@ -51,11 +51,13 @@ UM_TS_PROC      TSX
 ;            last task looked at is TID+1. Each READY candidate whose
 ;            priority is >= the best so far replaces it, so on a tie
 ;            the task scanned last wins: the next one above TID.
+;          - But while the running task has quantum left (ELAPSED
+;            not 0, or its quantum is 0 = no limit), it keeps ties
+;            (KEEP): only a higher priority replaces it.
 ;          - So tasks of equal priority in different co-ops take turns
-;            in ascending order, one per jiffy (round robin), and the
-;            running task gives way to any of them. It keeps the CPU
-;            only while every other candidate has a lower priority.
-;            A lower-priority task runs only when no higher one can.
+;            in ascending order, each for its quantum in jiffies (round
+;            robin). A higher-priority task pre-empts at once. A
+;            lower-priority task runs only when no higher one can.
 ;
 ;       3. No candidate: cycle the border colour and go back to 1.
 ;          Interrupts stay on, so INT keeps counting sleeps and checking
@@ -63,7 +65,9 @@ UM_TS_PROC      TSX
 ;
 ;       4. Otherwise the running task, if pre-empted, goes back to
 ;          READY but keeps its co-op, and the chosen task becomes RUN
-;          and takes its co-op. If it is a different task, this task's
+;          and takes its co-op. It gets a full quantum in ELAPSED,
+;          unless it is the running task keeping the CPU with time
+;          left (INT counts ELAPSED down). If it is a different task, this task's
 ;          stack pointer and FORBID level are saved, its memory goes to
 ;          its REU bank, and the new task's memory, stack pointer and
 ;          FORBID level are loaded. The border shows the task's colour,
@@ -79,6 +83,7 @@ _loop           LDA #NO_TASK
                 STA NTID
                 LDA #$00
                 STA MXPRI
+                STA KEEP
 
 ; Check WAITing tasks to see if they received a signal for what they
 ; were WAITing for. A woken task is READY; COOP_OK decides below
@@ -109,7 +114,13 @@ _current        LDY TID
                 STY NTID
                 LDA PRI0,Y
                 STA MXPRI
-                JMP _next
+                LDA QUANTUM0,Y          ; it keeps ties while its quantum
+                BEQ _keep               ; lasts (0 = no time limit)
+                LDA ELAPSED
+                BEQ +                   ; used up: equal priorities take over
+_keep           LDA #1
+                STA KEEP
++               JMP _next
 
 ; Scan down from Y, wrapping, until back at TID (so TID+1 is last),
 ; for the highest-priority READY task that its co-op allows
@@ -118,15 +129,20 @@ _scan           LDA TASK_STATE0,Y
                 BNE _next
                 LDA PRI0,Y
                 CMP MXPRI
-                BCC _next               ; skip if PRI0,Y < MXPRI
-                JSR COOP_OK
+                BCC _next               ; lower priority: no
+                BNE +                   ; higher: always
+                LDA KEEP                ; equal: only if the running task
+                BNE _next               ; has used up its quantum
++               JSR COOP_OK
                 BCS _next               ; another task holds its co-op
 
-; PRI0,Y >= MXPRI: best candidate so far. On a tie the task scanned
-; later wins, which gives round robin among equal priorities
+; Best candidate so far. On a tie the task scanned later wins, which
+; gives round robin among equal priorities
                 STY NTID
                 LDA PRI0,Y
                 STA MXPRI
+                LDA #0                  ; the running task is no longer
+                STA KEEP                ; the best
 
 _next           DEY
                 BPL +
@@ -157,7 +173,11 @@ _found          LDA TASK_STATE0,Y
                 LDX COOP0,Y             ; new task takes its co-op
                 TYA
                 STA COOP_OWNER,X
-
+                LDA KEEP                ; a fresh quantum, unless the running
+                BNE +                   ; task kept the CPU with time left
+                LDA QUANTUM0,Y
+                STA ELAPSED
++
                 LDY TID
                 CPY NTID
                 BEQ TS_SWAP_END         ; same task: no swap needed

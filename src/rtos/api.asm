@@ -74,6 +74,28 @@ SET_COOP        AND #MXCOOPS-1
                 RTS
 
 ;------------------------------------------------------------------------
+; SET_QUANTUM - set a task's quantum: the jiffies it may run before a
+;       task of equal priority in another co-op can take over. 0 = no
+;       time limit. Takes effect from its next quantum.
+;       Not in the jump table yet.
+; In:   A = quantum, Y = task ID
+; Out:  -
+; Uses: -
+;------------------------------------------------------------------------
+SET_QUANTUM     STA QUANTUM0,Y
+                RTS
+
+;------------------------------------------------------------------------
+; GET_QUANTUM - get a task's quantum.
+;       Not in the jump table yet.
+; In:   X = task ID
+; Out:  Y = quantum
+; Uses: Y
+;------------------------------------------------------------------------
+GET_QUANTUM     LDY QUANTUM0,X
+                RTS
+
+;------------------------------------------------------------------------
 ; GET_COOP - get a task's co-op.
 ; In:   X = task ID
 ; Out:  Y = co-op
@@ -551,7 +573,7 @@ FORK            LDA #<FORKED
 ;------------------------------------------------------------------------
 ; NEW_TASK - common code for FORK and ADD_TASK: find a free slot, set
 ;       it up like a new task (no sleep timer, signals, wait mask or
-;       queue; the caller's priority and co-op), push an interrupt frame
+;       queue; the caller's priority, co-op and quantum), push an interrupt frame
 ;       that starts the new task at the given address, below the
 ;       caller's own stack, and copy the caller's memory to the new
 ;       task's REU bank. IRQs are masked from the slot search on.
@@ -599,6 +621,8 @@ NEW_TASK        JSR FORBID
                 STA PRI0,X
                 LDA COOP0,Y
                 STA COOP0,X
+                LDA QUANTUM0,Y
+                STA QUANTUM0,X
                 LDA #$01                ; FORBID count 0, plus the 1 the scheduler's
                 STA FORBID0,X           ; PERMIT takes off when it first runs the task
 

@@ -17,6 +17,7 @@
 ;------------------------------------------------------------------------
 ; KERNAL and BASIC work areas (names from "Mapping the Commodore 64")
 ;------------------------------------------------------------------------
+IGONE           = $0308         ; BASIC vector: execute the next statement
 USRADD          = $0311         ; USR() function vector
 CINV            = $0314         ; IRQ vector
 VARTAB          = $2D           ; start of BASIC variables
@@ -226,6 +227,26 @@ _installed
                 LDA #>USR_HANDLER
                 STA USRADD+1
 
+; Hook IGONE, keeping the old vector to chain to (another BASIC
+; extension may have hooked it first). The vector is in each task's own
+; memory, so forked tasks inherit the hook; a second run finds it done.
+                LDA IGONE
+                CMP #<GONE_HOOK
+                BNE +
+                LDA IGONE+1
+                CMP #>GONE_HOOK
+                BEQ ++
++               LDA IGONE
+                STA OLD_GONE
+                LDA IGONE+1
+                STA OLD_GONE+1
+                LDA #<GONE_HOOK
+                STA IGONE
+                LDA #>GONE_HOOK
+                STA IGONE+1
++               LDA #$00
+                STA PENDING
+
                 LDA #$00
                 STA TS_ENABLE           ; task switching allowed
 
@@ -254,6 +275,19 @@ _installed
 
                 RTS
 
+
+;------------------------------------------------------------------------
+; GONE_HOOK - IGONE hook, run before each BASIC statement. If INT put
+;       off a task switch because the task was inside the interpreter,
+;       make it now: between statements, all of BASIC's live data is in
+;       the memory a switch saves. Then carry on with the statement.
+;------------------------------------------------------------------------
+GONE_HOOK       LDA PENDING
+                BEQ +
+                LDA TS_ENABLE           ; forbidden since: leave it for
+                BNE +                   ; later
+                JSR UM_TS_PROC          ; switch (clears PENDING)
++               JMP (OLD_GONE)
 
 ;------------------------------------------------------------------------
 ; INT - IRQ handler, installed in CINV. Runs on every IRQ: normally
@@ -347,6 +381,36 @@ _next_task      DEX
                 LDA TS_ENABLE           ; 0 means task switching enabled
                 BNE _chain
 
+; Don't switch a task while it is inside the BASIC interpreter: in the
+; middle of a statement, BASIC can have live data outside the memory a
+; switch saves (strings garbage collection hasn't moved yet, a new
+; array's header above STREND, a freed temporary string it is about to
+; read). Ask for the switch instead: GONE_HOOK makes it before the next
+; statement, when BASIC's memory is always consistent. Machine code,
+; and the KERNAL (where INPUT, GET and the READY prompt wait for keys),
+; are switched at once as before.
+                TSX
+                LDA STACK+6,X           ; interrupted PC hi (KERNAL frame:
+                BEQ _zp                 ; Y X A P PCL PCH)
+                CMP #$A0
+                BCC _switch             ; RAM below the BASIC ROM
+                CMP #$C0
+                BCC _defer              ; $A000-$BFFF: BASIC ROM
+                CMP #$E0
+                BCC _switch
+                CMP #$E5
+                BCS _switch             ; the KERNAL proper
+_defer          LDA #1                  ; $E000-$E4FF: the rest of BASIC
+                STA PENDING
+                BNE _chain              ; always taken
+_zp             LDA STACK+5,X           ; $0073-$008A: CHRGET, BASIC's
+                CMP #$73                ; get-next-character routine,
+                BCC _switch             ; copied to zero page
+                CMP #$8B
+                BCC _defer
+
+_switch
+
 ; Push a fake interrupt frame (PC hi, PC lo, P, A, X, Y) that returns
 ; into UM_TS, the scheduler, when the KERNAL exits with RTI
                 LDA #>UM_TS
@@ -406,6 +470,8 @@ MXPRI           .byte ?         ; scheduler: best priority found so far
 KEEP            .byte ?         ; scheduler: non-zero = the running task is the
                                 ;   best so far and keeps ties (quantum left)
 ELAPSED         .byte ?         ; jiffies left in the running task's quantum
+PENDING         .byte ?         ; non-zero: INT put off a switch until the
+                                ;   next BASIC statement (GONE_HOOK)
 
 QHEAD0          .fill MXTASKS   ; queue: offset of the next byte to read, 0-15
 QLEN0           .fill MXTASKS   ; queue: bytes waiting, 0-16
@@ -415,6 +481,8 @@ NQ_ADRL0        .fill MXTASKS   ; ENQUEUE: address of the message, lo
 NQ_ADRH0        .fill MXTASKS   ;   and hi
 
                 .align 2        ; JMP (vector) must not sit at $xxFF (6502 bug)
+OLD_GONE        .word ?         ; previous IGONE vector, GONE_HOOK chains to it
+                .align 2        ; JMP (vector) must not sit at $xxFF (6502 bug)
 OLD_IRQ         .word ?         ; previous IRQ handler, INT chains to it
 
 ; SCRATCH - shared scratch word. Only for code that holds FORBID (or
@@ -423,6 +491,7 @@ OLD_IRQ         .word ?         ; previous IRQ handler, INT chains to it
 ; Used by: INITIALIZE (REU size), NEW_TASK (start address),
 ;          NQ_WRITE and DQ_COPY (queue buffer offset)
 SCRATCH         .word ?
+XFER_START      .word ?         ; XFER_BASIC_XY: start of the string transfer
 FORK_FLAG       .byte ?         ; NEW_TASK: non-zero = FORK, 0 = ADD_TASK
 ENQUEUE_L       .byte ?         ; NQ_WRITE scratch: length,
 ENQUEUE_T       .byte ?         ;   queue owner (FORBID held)

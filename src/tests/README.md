@@ -4,7 +4,7 @@ BASIC programs that exercise `USR(0)`–`USR(14)`. Each program prints one `pass
 
 ## Running
 
-The built programs are in `release/` next to `rtos`: `test1` to `test12` and `knownbugs`. `test12` also loads `test12ml`. `test10` also loads `test10ml`, its machine-language part. Each one starts with `load"rtos",8,1`, so `rtos` must be on device 8, the same way `demo` works.
+The built programs are in `release/` next to `rtos`: `test1` to `test15` and `knownbugs`. `test12` also loads `test12ml`. `test10` also loads `test10ml`, its machine-language part. Each one starts with `load"rtos",8,1`, so `rtos` must be on device 8, the same way `demo` works.
 
 ```
 load"test1",8
@@ -20,12 +20,12 @@ You need an REU. Test 5's second part needs at least 10 tasks (a 512KB REU), and
 ```
 bash tools/setup-vice.sh                 # once per session: unpacks 64tass and VICE into ~/opt
 python3 tools/c64run.py test1            # one test
-python3 tools/c64run.py --all            # test1..test12 and a summary
+python3 tools/c64run.py --all            # test1..test15 and a summary
 python3 tools/c64run.py knownbugs --keys '3\n' --until error
 python3 tools/c64run.py knownbugs --keys '1\n' --until error --regs
 ```
 
-`--regs` prints the CPU registers at the end, and `--mon CMD` runs any VICE monitor command (for example `--mon "m d011 d011"`). `--drive DIR` uses another folder as drive 8. The setup script needs `archive.ubuntu.com` allowed and the C64 ROMs in `tools/roms` (not in git).
+`--ntsc` runs an NTSC C64 instead of PAL; task switches land in different places, so run both. `--after KEYS` types more keys once `--until` is seen and shows the screen again (`--after 'print 1\n'`). `--brk ADDR` sets a VICE breakpoint (once `--brkarm TEXT` is on screen, if given) and, when it hits, prints the registers and runs each `--brkmon CMD`. `--regs` prints the CPU registers at the end, and `--mon CMD` runs any VICE monitor command (for example `--mon "m d011 d011"`). `--drive DIR` uses another folder as drive 8. The setup script needs `archive.ubuntu.com` allowed and the C64 ROMs in `tools/roms` (not in git).
 
 To rebuild a PRG without VS64:
 
@@ -53,13 +53,16 @@ python3 src/tests/bas2prg.py src/tests/test1.bas release/test1
 | `test10` | The machine-language jump table: FORK, ADD_TASK, END_TASK, GET_TID | Called with `SYS` from routines in `test10.asm` (loaded at `$CE00`). FORK: the parent returns with the new ID, the child runs its own code and gets its ID from GET_TID. END_TASK ends another task, and a bad ID returns carry set. ADD_TASK: the parent returns, the task starts with Y = 255 and ends at its final `RTS`. FORK with no free slot returns carry set and leaves the FORBID level as it was |
 | `test11` | Memory shared by all tasks (GLOBALS) | TI keeps counting while the task sleeps and another runs, TI$ set by one task shows in another, a key put in the buffer by one task is read by another's GET |
 | `test12` | `USR(15)` quantum | Task 0 starts with 4, get and set, FORK and ADD_TASK inheriting it. Two busy machine-language tasks (`test12.asm`) of equal priority in their own co-ops count each takeover for 2 seconds: about 120 switches with quantum 1, about 30 with 4, none with 0. The main task, one priority higher, still wakes from a sleep on time while a quantum-0 task runs |
+| `test13` | Task switches during BASIC's garbage collection | Lowers MEMSIZ to give a small string space, then two tasks of equal priority (quantum 4) keep replacing 20 strings for 20 seconds, so garbage collection runs often and lasts many jiffies, and check them regularly. Switching BASIC tasks mid-statement made strings come back wrong, or lost a new array (`?BAD SUBSCRIPT ERROR`). Each task must finish at least one check round. Slow: about 25 seconds |
+| `test14` | Switching BASIC tasks between statements | A priority-1 task's 30-jiffy sleeps end on time (at most 32) while two BASIC busy loops run; a task waiting in INPUT doesn't stop the others |
+| `test15` | The string margin below FRETOP | Task P prints a 255-character temporary string (`a$+b$`) at the top of the screen three times and checks every cell, while task B churns strings in the same small string space at quantum 1, so switches land inside PRINT's KERNAL output. With no margin, P's printing goes wrong and it crashes; with 256 bytes it passes. Slow: about 60 seconds |
 | `knownbugs` | Issues a test can't check safely | A menu: FORK with no free slot, `USR(200)`, a task ID past the arrays, a co-op over 15, the idle border stripes, a 16-byte `USR(11)` message. Each choice says what fixed and open look like |
 
 Most `knownbugs` choices hang or crash the machine while their issue is open. Reset after each.
 
 ### Results with the Nov 22 code
 
-Run headless in VICE on Nov 22, with message queues (`claude/queue-spec.md` in the project): all 93 checks pass. `test10` (Nov 30) adds 14 machine-language checks and `test11` 4 checks of the shared clock and keyboard. With the get forms of `USR(5)` and `USR(6)` (Dec 1, 3 more checks in `test1`), all 114 pass. With quantum (`test12`, 8 checks), all 122 pass. `knownbugs` choice 6 gives `?ILLEGAL QUANTITY ERROR` as expected.
+Run headless in VICE on Nov 22, with message queues (`claude/queue-spec.md` in the project): all 93 checks pass. `test10` (Nov 30) adds 14 machine-language checks and `test11` 4 checks of the shared clock and keyboard. With the get forms of `USR(5)` and `USR(6)` (Dec 1, 3 more checks in `test1`), all 114 pass. With quantum (`test12`, 8 checks), all 122 pass. With BASIC tasks switched only between statements (`test13` and `test14`, 6 checks), all 128 pass. With `test15` (2 checks of the 256-byte string margin), all 130 pass. `knownbugs` choice 6 gives `?ILLEGAL QUANTITY ERROR` as expected.
 
 `knownbugs` on the same day:
 

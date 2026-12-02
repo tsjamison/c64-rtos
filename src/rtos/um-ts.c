@@ -35,9 +35,13 @@ void COOP_RELEASE(y) {
 }
 
 // Entered with an interrupt frame on the stack: from INT on an IRQ
-// while ts_enable is 0 (pre-emption), or from UM_TS_PROC.
+// while ts_enable is 0 (pre-emption), or from UM_TS_PROC. INT doesn't
+// enter it while the task is inside the BASIC interpreter: it sets
+// pending, and GONE_HOOK (the IGONE vector) calls UM_TS_PROC before
+// the task's next statement.
 void UM_TS(void) {
 	FORBID();				// ts_enable++
+	pending = false;			// any put-off switch is made now
 
 	for (;;) {	// UM_TS._loop
 		ntid = NO_TASK;
@@ -125,8 +129,12 @@ void UM_TS(void) {
 
 	// TS_SWAP_END
 	$D020 = tid;				// border = running task's colour
-	PERMIT();				// takes off UM_TS's 1
-	CLI;
+	SEI;					// PERMIT keeps the I flag, so this
+	PERMIT();				// takes off UM_TS's 1 with IRQs
+						// masked. RTI below turns IRQs
+						// back on, so an IRQ that came in
+						// during a long switch is taken in
+						// the task, not on top of UM_TS
 
 	// Return into whichever task is now current, through the
 	// frame on its stack (an IRQ's, or one UM_TS_PROC made).

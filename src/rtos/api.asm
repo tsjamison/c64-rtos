@@ -20,13 +20,14 @@ FORBID          INC TS_ENABLE
 ; In:   -
 ; Out:  -
 ; Uses: A
-; Note: always ends with CLI, even if IRQs were masked on entry
+; Note: leaves the I flag as it was on entry
 ;------------------------------------------------------------------------
-PERMIT          SEI
+PERMIT          PHP
+                SEI
                 LDA TS_ENABLE
                 BEQ +
                 DEC TS_ENABLE
-+               CLI
++               PLP
                 RTS
 
 ;------------------------------------------------------------------------
@@ -595,7 +596,8 @@ NEW_TASK        JSR FORBID
                 LDX #$00
 +               CPX TID
                 BNE +
-                JSR PERMIT              ; undo the FORBID above (and CLI)
+                JSR PERMIT              ; undo the FORBID above
+                CLI                     ; and the SEI (PERMIT keeps the I flag)
                 SEC                     ; set error flag - no empty slot found
                 RTS                     ; return error
 +               LDA TASK_STATE0,X
@@ -675,8 +677,9 @@ _copied         LDY NTID
                 LDX SP0,Y
                 TXS
                 LDY NTID                ; parent gets the new task's ID. Read
-                JSR PERMIT              ; it before PERMIT's CLI: the
-                CLC                     ; scheduler uses NTID
+                JSR PERMIT              ; it before the CLI: the scheduler
+                CLI                     ; uses NTID. PERMIT keeps the I flag
+                CLC
 FORKED          RTS                     ; FORK's new task starts here
 
 ;------------------------------------------------------------------------

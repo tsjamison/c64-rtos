@@ -78,6 +78,8 @@ UM_TS_PROC      TSX
 ;------------------------------------------------------------------------
 UM_TS
                 JSR FORBID
+                LDA #$00                ; any switch INT put off is being
+                STA PENDING             ; made now
 
 _loop           LDA #NO_TASK
                 STA NTID
@@ -219,9 +221,14 @@ _loaded         LDY TID
 
 TS_SWAP_END     STY VIC_BORDER          ; border = running task's colour
 
+; Take off UM_TS's FORBID with IRQs masked, and let RTI turn them back on
+; as it restores the task's own status. An IRQ that came in during the
+; switch is then taken in the task, not here: if it came in after a CLI
+; here, before the RTI, INT could pre-empt from inside UM_TS, leaving
+; this frame on the stack under a new one. A switch that takes longer
+; than a jiffy would do that every time, and the stack would overflow.
+                SEI
                 JSR PERMIT
-                CLI
-
                 PLA
                 TAY
                 PLA

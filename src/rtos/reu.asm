@@ -151,13 +151,19 @@ _next           := _g[1] + 1
 PRIV_SIZE       = * - PRIV
                 .cerror PRIV_SIZE > 252, "GLOBALS: too many pieces for an 8-bit index"
 
+STR_MARGIN      = 256           ; bytes below FRETOP also saved: one freed
+                                ; temporary string of up to 255 bytes. BASIC
+                                ; frees only the lowest string, so it is
+                                ; directly below FRETOP (test15 checks this)
+
 ;------------------------------------------------------------------------
 ; XFER_BASIC_XY - save or load a task's private memory to or from its
 ;       REU bank, at the same addresses in the bank:
 ;         $0002-$03FF    zero page, stack and KERNAL work area, except
 ;                        the GLOBALS (one transfer per PRIV entry)
 ;         VARTAB-STREND  BASIC variables and arrays
-;         FRETOP-MEMSIZ  BASIC strings
+;         FRETOP-MEMSIZ  BASIC strings, plus up to STR_MARGIN bytes below
+;                        FRETOP (not below STREND)
 ;       Enter with JMP, not JSR: it continues at the address in
 ;       XFER_RET, because a load replaces the stack page.
 ; In:   X = bank (task ID), Y = XFER_SAVE or XFER_LOAD
@@ -215,19 +221,38 @@ XFER_BASIC_XY
                 BEQ _strings
 +               STY REU_COMMAND
 
-; Transfer FRETOP-MEMSIZ, if not empty
+; Strings: from STR_MARGIN below FRETOP (but not below STREND) up to
+; MEMSIZ. Tasks are switched only between BASIC statements, but BASIC
+; can call the KERNAL while it still needs a freed temporary string
+; (just below FRETOP), where a switch can happen: PRINT sends it one
+; character at a time, and OPEN, LOAD and SAVE pass a computed file
+; name. Only one such string is in use at a time. The margin keeps it.
 _strings        LDA FRETOP+0
-                STA REU_C64BASE+0
-                STA REU_REUBASE+0
+                SEC
+                SBC #<STR_MARGIN
+                TAX
                 LDA FRETOP+1
+                SBC #>STR_MARGIN
+                BCC _low                ; wrapped below $0000
+                CMP STREND+1
+                BCC _low
+                BNE _ok
+                CPX STREND+0
+                BCS _ok
+_low            LDX STREND+0
+                LDA STREND+1
+_ok             STX XFER_START+0
+                STA XFER_START+1
+                STX REU_C64BASE+0
+                STX REU_REUBASE+0
                 STA REU_C64BASE+1
                 STA REU_REUBASE+1
                 SEC
                 LDA MEMSIZ+0
-                SBC FRETOP+0
+                SBC XFER_START+0
                 STA REU_TRANSLEN+0
                 LDA MEMSIZ+1
-                SBC FRETOP+1
+                SBC XFER_START+1
                 STA REU_TRANSLEN+1
                 BNE +
                 LDA REU_TRANSLEN+0

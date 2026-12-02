@@ -4,6 +4,16 @@
 ; Register conventions are not uniform yet: GET_* take the task ID in X,
 ; SET_* and SIGNAL take it in Y, and SLEEP takes its 16-bit value as
 ; A = hi, Y = lo. See the coding standards review before relying on them.
+;
+; Interrupts: a routine marked "Switches tasks" must be called with IRQs
+; enabled, and never from an interrupt handler. It may switch tasks
+; through UM_TS_PROC, which saves the I flag in the task's frame (so a
+; task that called it with IRQs masked would resume masked), and from a
+; handler it would switch with the handler's own registers still on the
+; stack. "Ends with CLI" means it enables IRQs whatever they were before.
+; The others leave the I flag as they found it, so ML code can call them
+; with IRQs masked. To wake a task from an interrupt handler, use
+; SIGNAL_IRQ.
 ;========================================================================
 
 ;------------------------------------------------------------------------
@@ -55,9 +65,10 @@ GET_PRI         LDY PRI0,X
 ; In:   A = co-op (masked to 0-15), Y = task ID
 ; Out:  -
 ; Uses: A X
-; Note: ends with CLI
+; Note: leaves the I flag as it was on entry
 ;------------------------------------------------------------------------
 SET_COOP        AND #MXCOOPS-1
+                PHP
                 SEI
                 PHA
                 JSR COOP_RELEASE        ; leave the old co-op
@@ -71,7 +82,7 @@ SET_COOP        AND #MXCOOPS-1
                 BPL +                   ; held by another task
                 TYA
                 STA COOP_OWNER,X
-+               CLI
++               PLP
                 RTS
 
 ;------------------------------------------------------------------------
@@ -194,6 +205,25 @@ SIGNAL          SEI                     ; mask IRQs for the read-modify-write
                 PLA
                 TAY
 +               LDA SIGNAL0,Y           ; return the task's signal set
+                RTS
+
+;------------------------------------------------------------------------
+; SIGNAL_IRQ - post signals to a task without switching: for interrupt
+;       handlers, and ML code running with IRQs masked. A task waiting
+;       for one of them wakes the next time the scheduler runs, which
+;       INT does on every IRQ unless switching is forbidden: the IRQ
+;       this is called from, if the handler chains to the KERNAL's, or
+;       the next jiffy.
+; In:   A = signals, Y = task ID
+; Out:  A = the task's signal set after posting
+; Uses: A
+; Note: leaves the I flag as it was on entry
+;------------------------------------------------------------------------
+SIGNAL_IRQ      PHP
+                SEI                     ; mask IRQs for the read-modify-write
+                ORA SIGNAL0,Y
+                STA SIGNAL0,Y
+                PLP
                 RTS
 
 ;------------------------------------------------------------------------

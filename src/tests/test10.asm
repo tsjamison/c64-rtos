@@ -71,3 +71,17 @@ end_t           LDY MB+26
 tid_t           JSR RTOS_GETTID
                 STY MB+28
                 RTS
+
+; SYS 52968: SIGNAL_IRQ with IRQs masked: signal 1 to the task in MB+29.
+; MB+30 = the status register afterwards (I must still be set)
+                * = $CEE8
+sig_t           LDY MB+29
+                SEI
+                LDA #1
+                JSR RTOS_SIGNALIRQ
+                PHP
+                PLA
+                CLI
+                STA MB+30
+                RTS
+                .cerror * > $CF00, "sig_t runs into the mailbox"

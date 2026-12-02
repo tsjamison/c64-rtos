@@ -24,12 +24,20 @@
 230 n$="add task task starts with y=255":ok=peek(mb+21)=255:gosub 9000
 240 q=usr(9),10:s=usr(14),d:n$="task ends at its final rts":ok=s=0:gosub 9000
 250 sys 52960:n$="get tid in task 0 is 0":ok=peek(mb+28)=0:gosub 9000
+260 gosub 9600:c=nx:t=usr(1):gosub 9640:if t=255 then 5200
+270 ws=4:gosub 9500:poke mb+29,c:sys 52968
+280 n$="signal irq keeps irqs masked":ok=(peek(mb+30)and 4)=4:gosub 9000
+290 wa=mb+31:gosub 9400:n$="signal irq wakes a waiting task"
+295 ok=peek(wa)=1:gosub 9000:q=usr(4),c
 300 f=usr(2):g=usr(3):poke mb+23,0:sys 52864
 310 n$="fork with no free slot: carry set":ok=peek(mb+24)=1:gosub 9000
 320 n$="forked until full:"+str$(peek(mb+23)):ok=peek(mb+23)=mt-1:gosub 9000
 330 f2=usr(2):g=usr(3):n$="no forbid leak on failure":ok=f2=f:gosub 9000
 340 for i=1 to mt-1:q=usr(4),i:next
 900 goto 9300
+5200 rem child: wait for signal 1, then report
+5210 q=usr(7),1:poke mb+31,q
+5220 goto 5220
 8999 rem ---- shared test harness ----
 9000 if ok then ps=ps+1:print"pass ";n$:return
 9010 fl=fl+1:print"{rvon}fail{rvof} ";n$:return

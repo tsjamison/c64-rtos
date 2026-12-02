@@ -113,6 +113,8 @@ NO_TASK         = $FF           ; NTID value when the scheduler found no task
                 JMP WAIT_MEMORY
                 .cerror * != RTOS_GETTID, "jump table moved: RTOS_GETTID"
                 JMP GET_TID
+                .cerror * != RTOS_SIGNALIRQ, "jump table moved: RTOS_SIGNALIRQ"
+                JMP SIGNAL_IRQ
 ; Planned:      ENQUEUE, DEQUEUE
 
 

@@ -25,7 +25,7 @@ python3 tools/c64run.py knownbugs --keys '3\n' --until error
 python3 tools/c64run.py knownbugs --keys '1\n' --until error --regs
 ```
 
-`--regs` prints the CPU registers at the end, and `--mon CMD` runs any VICE monitor command (for example `--mon "m d011 d011"`). `--drive DIR` uses another folder as drive 8. The setup script needs `archive.ubuntu.com` allowed and the C64 ROMs in `tools/roms` (not in git).
+`--ntsc` runs an NTSC C64 instead of PAL; task switches land in different places, so run both. `--after KEYS` types more keys once `--until` is seen and shows the screen again (`--after 'print 1\n'`). `--brk ADDR` sets a VICE breakpoint (once `--brkarm TEXT` is on screen, if given) and, when it hits, prints the registers and runs each `--brkmon CMD`. `--regs` prints the CPU registers at the end, and `--mon CMD` runs any VICE monitor command (for example `--mon "m d011 d011"`). `--drive DIR` uses another folder as drive 8. The setup script needs `archive.ubuntu.com` allowed and the C64 ROMs in `tools/roms` (not in git).
 
 To rebuild a PRG without VS64:
 

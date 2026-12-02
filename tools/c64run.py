@@ -88,7 +88,7 @@ def free_port():
 
 
 def run(prog, keys="", until="passed,", timeout=180, ntsc=False, drive=None, regs=False,
-        mon=()):
+        mon=(), after="", after_wait=5, brk=None, brkmon=(), brkarm=""):
     drive = Path(drive) if drive else REPO / "release"
     if not X64SC.exists():
         sys.exit("VICE not found: run tools/setup-vice.sh first")
@@ -115,6 +115,7 @@ def run(prog, keys="", until="passed,", timeout=180, ntsc=False, drive=None, reg
     proc = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL, start_new_session=True)
     text, start, hits = "", time.time(), 0
+    armed = False
     try:
         while time.time() - start < timeout:
             time.sleep(1)
@@ -122,7 +123,20 @@ def run(prog, keys="", until="passed,", timeout=180, ntsc=False, drive=None, reg
                 text += "\n[VICE exited early]"
                 break
             try:
-                monitor(port, ['bsave "%s" 0 0400 07e7' % scr, "x"])
+                if brk and not armed and (not brkarm or brkarm.lower() in text.lower()):
+                    monitor(port, ["break %s" % brk, "x"])
+                    armed = True
+                out = monitor(port, ["r", 'bsave "%s" 0 0400 07e7' % scr])
+                m = re.search(r"\.;([0-9a-f]{4}) ", out)
+                if brk and m and int(m.group(1), 16) == int(brk, 16):
+                    # stopped at the breakpoint: dump, and leave VICE there
+                    text = (screen_text(scr.read_bytes()) if scr.exists() else "") + \
+                        "\n[breakpoint %s hit]\n" % brk + out.strip() + "\n" + \
+                        monitor(port, list(brkmon)).strip()
+                    break
+                monitor(port, ["x"])
+                if scr.exists() and scr.stat().st_size >= 1000:
+                    text = screen_text(scr.read_bytes())
             except OSError:
                 continue
             if scr.exists() and scr.stat().st_size >= 1000:
@@ -133,6 +147,12 @@ def run(prog, keys="", until="passed,", timeout=180, ntsc=False, drive=None, reg
                         break
         else:
             text += "\n[timeout after %ds]" % timeout
+        if after and "[timeout" not in text:
+            # type more keys at the end (VICE's keyboard buffer), then look again
+            monitor(port, ['keybuf %s' % after, "x"])
+            time.sleep(after_wait)
+            monitor(port, ['bsave "%s" 0 0400 07e7' % scr, "x"])
+            text += "\n[after typing %s]\n" % after + screen_text(scr.read_bytes())
     finally:
         cmds = (["r"] if regs else []) + list(mon)
         if cmds:
@@ -161,6 +181,15 @@ def main():
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--drive", help="folder to use as drive 8 (default release/)")
     ap.add_argument("--regs", action="store_true", help="print CPU registers at the end")
+    ap.add_argument("--after", default="",
+                    help="keys to type once --until is seen, then show the screen again")
+    ap.add_argument("--after-wait", type=int, default=5,
+                    help="seconds to wait after --after keys (default 5)")
+    ap.add_argument("--brk", help="address of a breakpoint to set (hex); on a hit, print registers")
+    ap.add_argument("--brkarm", default="",
+                    help="set the breakpoint only once this text is on screen")
+    ap.add_argument("--brkmon", action="append", default=[],
+                    help="monitor command to run when the breakpoint hits (repeatable)")
     ap.add_argument("--mon", action="append", default=[],
                     help="VICE monitor command to run at the end (repeatable)")
     a = ap.parse_args()
@@ -184,7 +213,8 @@ def main():
         return
     if not a.program:
         ap.error("give a program name or --all")
-    text, secs = run(a.program, keys, a.until, a.timeout, a.ntsc, a.drive, a.regs, a.mon)
+    text, secs = run(a.program, keys, a.until, a.timeout, a.ntsc, a.drive, a.regs, a.mon,
+                     a.after, a.after_wait, a.brk, a.brkmon, a.brkarm)
     print(text)
     print("[%.0fs]" % secs)
 

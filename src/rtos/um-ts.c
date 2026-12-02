@@ -129,8 +129,12 @@ void UM_TS(void) {
 
 	// TS_SWAP_END
 	$D020 = tid;				// border = running task's colour
-	PERMIT();				// takes off UM_TS's 1
-	CLI;
+	SEI;					// PERMIT keeps the I flag, so this
+	PERMIT();				// takes off UM_TS's 1 with IRQs
+						// masked. RTI below turns IRQs
+						// back on, so an IRQ that came in
+						// during a long switch is taken in
+						// the task, not on top of UM_TS
 
 	// Return into whichever task is now current, through the
 	// frame on its stack (an IRQ's, or one UM_TS_PROC made).

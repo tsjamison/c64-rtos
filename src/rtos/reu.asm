@@ -151,8 +151,10 @@ _next           := _g[1] + 1
 PRIV_SIZE       = * - PRIV
                 .cerror PRIV_SIZE > 252, "GLOBALS: too many pieces for an 8-bit index"
 
-STR_MARGIN      = 512           ; bytes below FRETOP also saved: two freed
-                                ; temporary strings of up to 255 bytes
+STR_MARGIN      = 256           ; bytes below FRETOP also saved: one freed
+                                ; temporary string of up to 255 bytes. BASIC
+                                ; frees only the lowest string, so it is
+                                ; directly below FRETOP (test15 checks this)
 
 ;------------------------------------------------------------------------
 ; XFER_BASIC_XY - save or load a task's private memory to or from its
@@ -220,10 +222,11 @@ XFER_BASIC_XY
 +               STY REU_COMMAND
 
 ; Strings: from STR_MARGIN below FRETOP (but not below STREND) up to
-; MEMSIZ. Tasks are switched only between BASIC statements, but PRINT
-; prints a freed temporary string (just below FRETOP) one character at
-; a time through the KERNAL, where a switch can happen. The margin keeps
-; those bytes, so the output isn't garbled.
+; MEMSIZ. Tasks are switched only between BASIC statements, but BASIC
+; can call the KERNAL while it still needs a freed temporary string
+; (just below FRETOP), where a switch can happen: PRINT sends it one
+; character at a time, and OPEN, LOAD and SAVE pass a computed file
+; name. Only one such string is in use at a time. The margin keeps it.
 _strings        LDA FRETOP+0
                 SEC
                 SBC #<STR_MARGIN

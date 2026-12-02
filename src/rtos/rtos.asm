@@ -55,7 +55,7 @@ TS_WAIT         = 4
 TS_EXCEPT       = 5             ; defined but not used yet
 TS_REMOVED      = 6             ; defined but not used yet
 TS_COOPTED      = 7             ; not stored: GET_STATE works these two out
-TS_PREEMPT      = 8             ; from COOP_OWNER for USR(14)
+TS_PREEMPT      = 8             ; from COOP_OWNER for USR(5)
 
 ; Signal masks. $80 is free; $01, $02, $04 and $08 are for
 ; applications.
@@ -66,6 +66,9 @@ QUEUE_SIGNAL    = $10
 ; Status byte for the fake interrupt frames pushed to start a task
 ; switch: only the always-set bit 5, so I is clear and RTI re-enables IRQs.
 FAKE_P          = $20
+
+; USR(0) result: API version, major*100 + minor
+API_VERSION     = 100
 
 ; BASIC error number passed to ERROR in X
 ERR_OUT_OF_MEMORY = 16
@@ -358,7 +361,7 @@ _check_waitm    LDA WAIT0,X
                 EOR EORMSK0,X
                 AND ANDMSK0,X
                 BEQ _next_task
-                STA WAITM0,X            ; result for WAIT_MEMORY / USR(10)
+                STA WAITM0,X            ; result for WAIT_MEMORY / USR(23)
 
 ; Wait done, signal task
                 LDA #WAITM_SIGNAL

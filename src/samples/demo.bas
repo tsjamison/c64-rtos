@@ -3,9 +3,9 @@
    30 sys 49152
    40 poke 53281,0
    50 gosub 1000
-   70 for i=1 to usr(13)-1:c=usr(1):if c=255 then i=99:rem new task: stop forking
+   70 for i=1 to usr(6)-1:c=usr(2):if c=255 then i=99:rem new task: stop forking
    80 next
-   90 t=usr(0)
+   90 t=usr(1)
    95 if t=0 then gosub 2000:rem forks start in task 0's co-op: set them now
   100 on t+1 goto 3000,4000,5000,5000,5000,5000,5000,5000
   110 on t-7 goto 5000,5000,5000,5000,5000,5000,5000,5000
@@ -51,9 +51,9 @@
  1130 next
  1140 return
 
- 2000 for i=0 to usr(13)-1
- 2010 z=usr(5),i,p%(i)
- 2020 z=usr(6),i,g%(i)
+ 2000 for i=0 to usr(6)-1
+ 2010 z=usr(12),i,p%(i)
+ 2020 z=usr(13),i,g%(i)
  2030 next
  2040 return
 
@@ -63,13 +63,13 @@
 
 
  3000 print"{home}"
- 3010 for i=0 to usr(13)-1
+ 3010 for i=0 to usr(6)-1
  3015 printmid$(cl$,i+1,1);
  3020 printmid$(hx$,i+1,1);
  3030 next
  3040 print:print"task status pr cp bsy sleep nq dq"
- 3050 for i=0 to usr(13)-1
- 3060 print right$("   "+str$(i),4)+" "+st$(usr(14),i);
+ 3050 for i=0 to usr(6)-1
+ 3060 print right$("   "+str$(i),4)+" "+st$(usr(5),i);
  3070 print right$("         "+str$(p%(i)),9);
  3080 print right$("  "+str$(g%(i)),3);
  3090 print right$("   "+str$(peek(bl%+i)),4);
@@ -86,12 +86,12 @@ rem  3030 if y=i and x=2 then print"{rvof}";
 
 
 
- 3200 poke 1024+usr(0),(peek(1024+usr(0))+1) and 255
- 3210 d%=usr(10)56320,31,31-j%
+ 3200 poke 1024+usr(1),(peek(1024+usr(1))+1) and 255
+ 3210 d%=usr(23)56320,31,31-j%
  3220 j%=31-peek(56320) and 31
  3230 if(j% and16)=16 then gosub 3500:gosub 3400
  3240 if(j% and 1)=1 and y%>0 then dy%=-1
- 3250 if(j% and 2)=2 and y%<usr(13)-1 then dy%=1
+ 3250 if(j% and 2)=2 and y%<usr(6)-1 then dy%=1
  3260 if(j% and 4)=4 and x%>0 then dx%=-1
  3270 if(j% and 8)=8 and x%<3 then dx%=1
  3280 if dy%<>0 or dx%<>0 then gosub 3400:dy%=0:dx%=0
@@ -114,8 +114,8 @@ rem  3030 if y=i and x=2 then print"{rvof}";
  3500 p$=h$(x%)+str$(y%)+":"
  3510 gosub 3600
  3520 on x%+1 goto 3530,3531,3532,3533
- 3530 p%(y%)=val(t$):z%=usr(5),y%,p%(y%):return
- 3531 g%(y%)=val(t$):z%=usr(6),y%,g%(y%):return
+ 3530 p%(y%)=val(t$):z%=usr(12),y%,p%(y%):return
+ 3531 g%(y%)=val(t$):z%=usr(13),y%,g%(y%):return
  3532 pokebl%+y%,val(t$):return
  3533 pokesl%+y%*2,val(t$)and255:pokesl%+y%*2+1,int(val(t$)/256):return
  3540 return
@@ -139,19 +139,19 @@ rem  3030 if y=i and x=2 then print"{rvof}";
  4004 st$(4)="sleep"
  4007 st$(7)="co-op"
  4008 st$(8)="premt"
- 4010 poke 1024+usr(0),(peek(1024+usr(0))+1) and 255
+ 4010 poke 1024+usr(1),(peek(1024+usr(1))+1) and 255
  4020 print"{home}{down}{down}"
- 4030 for i=0 to usr(13)-1
- 4040 print tab(5)+st$(usr(14),i)
+ 4030 for i=0 to usr(6)-1
+ 4040 print tab(5)+st$(usr(5),i)
  4050 next
- 4060 z=usr(9),peek(sl%+t*2)+peek(sl%+t*2+1)*256
+ 4060 z=usr(22),peek(sl%+t*2)+peek(sl%+t*2+1)*256
  4070 goto 4010
 
  5000 for i=0 to peek(bl%+t)
- 5010 poke 1024+usr(0),i
+ 5010 poke 1024+usr(1),i
  5020 next
  5030 s=peek(sl%+t*2)+peek(sl%+t*2+1)*256
- 5040 if s > 0 then z=usr(9),s
+ 5040 if s > 0 then z=usr(22),s
  5050 goto 5000
  9999 end
 

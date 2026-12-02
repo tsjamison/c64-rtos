@@ -20,15 +20,15 @@
 910 sys 49152
 920 rem fork the tasks. each starts in task 0's
 921 rem co-op, so none runs until task 0 moves it
-941 t1=usr(1):ift1=255then1000
-942 t2=usr(1):ift2=255then2000
-943 t3=usr(1):ift3=255then3000
-944 p=usr(5),t1,3:rem task1 priority=3
-945 p=usr(5),t2,2:rem task2 priority=2
-946 p=usr(5),t3,1:rem task3 priority=1
-947 c=usr(6),t1,1:rem task1 coop=1
-948 c=usr(6),t2,2:rem task2 coop=2
-949 c=usr(6),t3,3:rem task3 coop=3
+941 t1=usr(2):ift1=255then1000
+942 t2=usr(2):ift2=255then2000
+943 t3=usr(2):ift3=255then3000
+944 p=usr(12),t1,3:rem task1 priority=3
+945 p=usr(12),t2,2:rem task2 priority=2
+946 p=usr(12),t3,1:rem task3 priority=1
+947 c=usr(13),t1,1:rem task1 coop=1
+948 c=usr(13),t2,2:rem task2 coop=2
+949 c=usr(13),t3,3:rem task3 coop=3
 950 end
 
 
@@ -37,17 +37,17 @@
 1010 pokes+24,15:pokes+6,240
 1020 if i=30 then i=0
 1030 pokes,l%(n%(i)):pokes+1,h%(n%(i)):pokes+4,33
-1040 d=usr(9),d%(i):pokes+4,32:i=i+1:goto1020
+1040 d=usr(22),d%(i):pokes+4,32:i=i+1:goto1020
 1050 pokes+24,0:rem stop music
 
 2000 rem show sprite
 2050 pokev+4,peek(v+4)+peek(dx)and255
 2060 pokev+5,peek(v+5)+peek(dy)and255
-2070 z=usr(9),2
+2070 z=usr(22),2
 2080 goto 2050
 
 3000 rem read joystick
-3010 d=usr(10)56320,31,31-j
+3010 d=usr(23)56320,31,31-j
 3020 j=31-peek(56320)and31
 3030 if(jand1)=1thenpokedy,255
 3040 if(jand2)=2thenpokedy,1

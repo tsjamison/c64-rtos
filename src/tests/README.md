@@ -1,6 +1,6 @@
 # RTOS BASIC API tests
 
-BASIC programs that exercise `USR(0)`–`USR(14)`. Each program prints one `pass` or `fail` line per check and a total at the end.
+BASIC programs that exercise `USR(1)`–`USR(5)`. Each program prints one `pass` or `fail` line per check and a total at the end.
 
 ## Running
 
@@ -41,28 +41,28 @@ python3 src/tests/bas2prg.py src/tests/test1.bas release/test1
 
 | Program | Covers | Checks |
 | --- | --- | --- |
-| `test1` | `USR(0)`, `(2)`, `(3)`, `(5)`, `(6)`, `(8)`, `(11)`, `(12)`, `(13)`, `(14)` with a single task | Task ID, max tasks, task state, FORBID/PERMIT nesting, old priority and co-op returned, `USR(5),TASK` and `USR(6),TASK` getting the value without changing it, signal set returned, sending and receiving a message, an empty message, a 15-byte message filling its own queue and the next send returning -1, message boundaries kept, two 7-byte messages filling the queue and wrapping round |
-| `test2` | `USR(1)`, `USR(4)`, `USR(14)` | Parent and child return values, child's copy of the parent's variables, a task ending itself, ending another task, a freed slot reused, a child starting with its parent's priority and co-op |
-| `test3` | `USR(9)` | 1s and 5s sleeps timed with the CIA TOD clock, timer signal returned, other tasks running during a sleep, `USR(9),0` yielding, two sleepers waking in order |
-| `test4` | `USR(7)`, `USR(8)` | Wait state, signals outside the mask not waking, the waking signal returned, a pending signal ending a wait at once, unmatched signals kept, yield, application signal 8 |
-| `test5` | `USR(10)` | Any bit set, AND mask, EOR mask. Part 2 runs WAITM in task 2 and task 9 at once (the old `POKER0` overflow) |
-| `test6` | `USR(11)`, `USR(12)` between tasks | Consumer waiting on an empty queue, two messages read separately, each task reading only its own queue, two producers sending ten 10-byte messages each (so writers wait for room) and every message arriving whole, a writer to a full queue getting -1 when the reader ends, an empty message waking a waiting reader |
-| `test7` | `USR(2)`, `USR(3)`, `USR(5)`, `USR(6)` | A higher priority starving lower ones, equal priority in separate co-ops sharing time, one co-op running one task, the co-opted state, FORBID stopping pre-emption, other tasks pre-empting each other while a forbidden task sleeps |
+| `test1` | `USR(1)`, `(2)`, `(3)`, `(5)`, `(6)`, `(8)`, `(11)`, `(12)`, `(13)`, `(14)` with a single task | Task ID, max tasks, task state, FORBID/PERMIT nesting, old priority and co-op returned, `USR(12),TASK` and `USR(13),TASK` getting the value without changing it, signal set returned, sending and receiving a message, an empty message, a 15-byte message filling its own queue and the next send returning -1, message boundaries kept, two 7-byte messages filling the queue and wrapping round |
+| `test2` | `USR(2)`, `USR(3)`, `USR(5)` | Parent and child return values, child's copy of the parent's variables, a task ending itself, ending another task, a freed slot reused, a child starting with its parent's priority and co-op |
+| `test3` | `USR(22)` | 1s and 5s sleeps timed with the CIA TOD clock, timer signal returned, other tasks running during a sleep, `USR(22),0` yielding, two sleepers waking in order |
+| `test4` | `USR(20)`, `USR(21)` | Wait state, signals outside the mask not waking, the waking signal returned, a pending signal ending a wait at once, unmatched signals kept, yield, application signal 8 |
+| `test5` | `USR(23)` | Any bit set, AND mask, EOR mask. Part 2 runs WAITM in task 2 and task 9 at once (the old `POKER0` overflow) |
+| `test6` | `USR(30)`, `USR(31)` between tasks | Consumer waiting on an empty queue, two messages read separately, each task reading only its own queue, two producers sending ten 10-byte messages each (so writers wait for room) and every message arriving whole, a writer to a full queue getting -1 when the reader ends, an empty message waking a waiting reader |
+| `test7` | `USR(10)`, `USR(11)`, `USR(12)`, `USR(13)` | A higher priority starving lower ones, equal priority in separate co-ops sharing time, one co-op running one task, the co-opted state, FORBID stopping pre-emption, other tasks pre-empting each other while a forbidden task sleeps |
 | `test8` | Scheduler and co-op owners | A lone task waking from a sleep and a yield, and showing running (2) afterwards; a co-op mate not cutting in after a lone yield; a busy owner blocking its mate (7); a pre-empted owner showing 8; ending or moving the owner freeing the co-op |
-| `test9` | Former open issues | The FORBID count leaking into another task across a wait, or outliving a task that ends while forbidden; a reused slot inheriting the old task's timer, signals and priority; a queue signal with an empty queue; two waiting `USR(12)` calls keeping their own lengths; `USR(12),0` overwriting strings |
-| `test10` | The machine-language jump table: FORK, ADD_TASK, END_TASK, GET_TID, SIGNAL_IRQ | Called with `SYS` from routines in `test10.asm` (loaded at `$CE00`). FORK: the parent returns with the new ID, the child runs its own code and gets its ID from GET_TID. END_TASK ends another task, and a bad ID returns carry set. ADD_TASK: the parent returns, the task starts with Y = 255 and ends at its final `RTS`. FORK with no free slot returns carry set and leaves the FORBID level as it was. SIGNAL_IRQ called with IRQs masked leaves them masked and wakes a task waiting in `USR(7)` |
+| `test9` | Former open issues | The FORBID count leaking into another task across a wait, or outliving a task that ends while forbidden; a reused slot inheriting the old task's timer, signals and priority; a queue signal with an empty queue; two waiting `USR(31)` calls keeping their own lengths; `USR(31),0` overwriting strings |
+| `test10` | The machine-language jump table: FORK, ADD_TASK, END_TASK, GET_TID, SIGNAL_IRQ | Called with `SYS` from routines in `test10.asm` (loaded at `$CE00`). FORK: the parent returns with the new ID, the child runs its own code and gets its ID from GET_TID. END_TASK ends another task, and a bad ID returns carry set. ADD_TASK: the parent returns, the task starts with Y = 255 and ends at its final `RTS`. FORK with no free slot returns carry set and leaves the FORBID level as it was. SIGNAL_IRQ called with IRQs masked leaves them masked and wakes a task waiting in `USR(20)` |
 | `test11` | Memory shared by all tasks (GLOBALS) | TI keeps counting while the task sleeps and another runs, TI$ set by one task shows in another, a key put in the buffer by one task is read by another's GET |
-| `test12` | `USR(15)` quantum | Task 0 starts with 4, get and set, FORK and ADD_TASK inheriting it. Two busy machine-language tasks (`test12.asm`) of equal priority in their own co-ops count each takeover for 2 seconds: about 120 switches with quantum 1, about 30 with 4, none with 0. The main task, one priority higher, still wakes from a sleep on time while a quantum-0 task runs |
+| `test12` | `USR(14)` quantum | Task 0 starts with 4, get and set, FORK and ADD_TASK inheriting it. Two busy machine-language tasks (`test12.asm`) of equal priority in their own co-ops count each takeover for 2 seconds: about 120 switches with quantum 1, about 30 with 4, none with 0. The main task, one priority higher, still wakes from a sleep on time while a quantum-0 task runs |
 | `test13` | Task switches during BASIC's garbage collection | Lowers MEMSIZ to give a small string space, then two tasks of equal priority (quantum 4) keep replacing 20 strings for 20 seconds, so garbage collection runs often and lasts many jiffies, and check them regularly. Switching BASIC tasks mid-statement made strings come back wrong, or lost a new array (`?BAD SUBSCRIPT ERROR`). Each task must finish at least one check round. Slow: about 25 seconds |
 | `test14` | Switching BASIC tasks between statements | A priority-1 task's 30-jiffy sleeps end on time (at most 32) while two BASIC busy loops run; a task waiting in INPUT doesn't stop the others |
 | `test15` | The string margin below FRETOP | Task P prints a 255-character temporary string (`a$+b$`) at the top of the screen three times and checks every cell, while task B churns strings in the same small string space at quantum 1, so switches land inside PRINT's KERNAL output. With no margin, P's printing goes wrong and it crashes; with 256 bytes it passes. Slow: about 60 seconds |
-| `knownbugs` | Issues a test can't check safely | A menu: FORK with no free slot, `USR(200)`, a task ID past the arrays, a co-op over 15, the idle border stripes, a 16-byte `USR(11)` message. Each choice says what fixed and open look like |
+| `knownbugs` | Issues a test can't check safely | A menu: FORK with no free slot, `USR(200)`, a task ID past the arrays, a co-op over 15, the idle border stripes, a 16-byte `USR(30)` message, a free USR number. Each choice says what fixed and open look like |
 
 Most `knownbugs` choices hang or crash the machine while their issue is open. Reset after each.
 
 ### Results with the Nov 22 code
 
-Run headless in VICE on Nov 22, with message queues (`claude/queue-spec.md` in the project): all 93 checks pass. `test10` (Nov 30) adds 14 machine-language checks and `test11` 4 checks of the shared clock and keyboard. With the get forms of `USR(5)` and `USR(6)` (Dec 1, 3 more checks in `test1`), all 114 pass. With quantum (`test12`, 8 checks), all 122 pass. With BASIC tasks switched only between statements (`test13` and `test14`, 6 checks), all 128 pass. With `test15` (2 checks of the 256-byte string margin), all 130 pass. With PERMIT keeping the I flag and SIGNAL_IRQ (Dec 2, 2 more checks in `test10`), all 132 pass on PAL and NTSC. `knownbugs` choice 6 gives `?ILLEGAL QUANTITY ERROR` as expected.
+Run headless in VICE on Nov 22, with message queues (`claude/queue-spec.md` in the project): all 93 checks pass. `test10` (Nov 30) adds 14 machine-language checks and `test11` 4 checks of the shared clock and keyboard. With the get forms of `USR(12)` and `USR(13)` (Dec 1, 3 more checks in `test1`), all 114 pass. With quantum (`test12`, 8 checks), all 122 pass. With BASIC tasks switched only between statements (`test13` and `test14`, 6 checks), all 128 pass. With `test15` (2 checks of the 256-byte string margin), all 130 pass. With PERMIT keeping the I flag and SIGNAL_IRQ (Dec 2, 2 more checks in `test10`), all 132 pass on PAL and NTSC. With the USR table renumbered in tens (Dec 2, `USR(0)` VERSION checked in `test1`), all 133 pass on PAL and NTSC; `test14`'s INPUT check now keeps task 0 at priority 1, so an equal task's quantum doesn't count against its 32-jiffy limit. `knownbugs` choice 6 gives `?ILLEGAL QUANTITY ERROR` as expected.
 
 `knownbugs` on the same day:
 
@@ -70,17 +70,18 @@ Run headless in VICE on Nov 22, with message queues (`claude/queue-spec.md` in t
 | --- | --- |
 | 1 FORK with no free slot | `?OUT OF MEMORY`, then READY with interrupts on (I flag clear): no freeze |
 | 2 `USR(200)` | `?ILLEGAL QUANTITY ERROR`: fixed (issue 7) |
-| 3 `USR(8),200,1` | `?ILLEGAL QUANTITY ERROR`: fixed (issue 10) |
-| 4 `USR(6),0,16` | `?ILLEGAL QUANTITY ERROR`: fixed |
+| 3 `USR(21),200,1` | `?ILLEGAL QUANTITY ERROR`: fixed (issue 10) |
+| 4 `USR(13),0,16` | `?ILLEGAL QUANTITY ERROR`: fixed |
 | 5 Idle border stripes | Border stripes while task 0 sleeps alone, screen stays on (`$D011` = `$1B`): fixed, the RTOS no longer blanks the screen |
-| 6 `USR(11)` with a 16-byte string | `?ILLEGAL QUANTITY ERROR`: messages are 0-15 bytes |
+| 6 `USR(30)` with a 16-byte string | `?ILLEGAL QUANTITY ERROR`: messages are 0-15 bytes |
+| 7 `USR(7)`, a free number | `?ILLEGAL QUANTITY ERROR` |
 
 ## How the tests work
 
 - **Shared mailbox.** Tasks report results by poking `$CF00–$CF3F` (`mb`), which is above the RTOS and is not swapped per task. The harness fills it with 255 at the start, so 255 means "not reported yet".
 - **Keeper task.** Most tests start a busy task (`gosub 9100`) so a sleeping task always has another task to switch to. Parts of tests 8 and 9 run without it on purpose: test 8 checks a task running alone, and in test 9 a busy task would hog the CPU while FORBID leaks.
-- **Predictable children.** Every fork is `t=usr(1)`: the parent gets the child's ID in `t`, and the child gets 255, so `if t=255 then` sends the child to its own code. A forked child starts with its parent's priority and co-op. `gosub 9600` finds the slot the next `USR(1)` will use, so the parent knows the child's ID (`nx`) before forking, and sets `cn`, the co-op to give it (its own by default). Right after the fork, `gosub 9640` moves child `t` to co-op `cn` at priority 0, so children are pre-emptive. The child can't run before that, because it starts in the parent's co-op. A test that wants a child in another co-op sets `cn` between the two calls. `gosub 9650` finds the slot without any of this; test 9 uses it to check what a reused slot starts with.
+- **Predictable children.** Every fork is `t=usr(2)`: the parent gets the child's ID in `t`, and the child gets 255, so `if t=255 then` sends the child to its own code. A forked child starts with its parent's priority and co-op. `gosub 9600` finds the slot the next `USR(2)` will use, so the parent knows the child's ID (`nx`) before forking, and sets `cn`, the co-op to give it (its own by default). Right after the fork, `gosub 9640` moves child `t` to co-op `cn` at priority 0, so children are pre-emptive. The child can't run before that, because it starts in the parent's co-op. A test that wants a child in another co-op sets `cn` between the two calls. `gosub 9650` finds the slot without any of this; test 9 uses it to check what a reused slot starts with.
 - **Timeouts.** Waits on a mailbox byte (`gosub 9400`) or a task state (`gosub 9500`) give up after about 5 seconds, so a broken call shows up as a `fail` and not a hang.
 - **Harness copies.** Lines 8999 onwards are the same in every program. `harness.bas` is the master copy; paste changes into each test.
 
-Keep `USR` calls in their own assignment (`s=usr(14),c:ok=s=2`). Comparing directly (`ok=usr(14),c=2`) makes BASIC read `c=2` as the parameter.
+Keep `USR` calls in their own assignment (`s=usr(5),c:ok=s=2`). Comparing directly (`ok=usr(5),c=2`) makes BASIC read `c=2` as the parameter.

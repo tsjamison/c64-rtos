@@ -117,7 +117,7 @@ GET_COOP        LDY COOP0,X
                 RTS
 
 ;------------------------------------------------------------------------
-; GET_STATE - get a task's state, as returned by USR(14).
+; GET_STATE - get a task's state, as returned by USR(5).
 ;       TS_COOPTED and TS_PREEMPT are not stored. A READY task reports
 ;       TS_PREEMPT if it holds its co-op (it was pre-empted while
 ;       running) or TS_COOPTED if another task holds it.
@@ -320,7 +320,7 @@ QINDEX          AND #QSIZE-1
 ;       Waits until the queue has room for the length byte and the
 ;       message, then writes both and sends the owner QUEUE_SIGNAL
 ;       (rescheduling at once if it was waiting).
-;       Not in the jump table yet. Used by USR(11).
+;       Not in the jump table yet. Used by USR(30).
 ; In:   INDEX1 ($22/$23) = address of the message
 ;       Y = length (0-15), X = task ID of the queue's owner
 ; Out:  C clear: sent, Y = length
@@ -442,7 +442,7 @@ NQ_WRITE        LDX TID
 
 ;------------------------------------------------------------------------
 ; DQ_WAIT - wait until the running task's queue holds a message.
-;       Used by DEQUEUE and USR(12).
+;       Used by DEQUEUE and USR(31).
 ; In:   -
 ; Out:  A = length of the next message (0-15)
 ; Uses: A X Y
@@ -524,7 +524,7 @@ DQ_COPY         JSR FORBID              ; DEQUEUE_L and SCRATCH are shared
 ;------------------------------------------------------------------------
 ; DEQUEUE - read the next message from the running task's own queue,
 ;       waiting until there is one.
-;       Not in the jump table yet. USR(12) uses DQ_WAIT and DQ_COPY.
+;       Not in the jump table yet. USR(31) uses DQ_WAIT and DQ_COPY.
 ; In:   INDEX1 ($22/$23) = where to put the message (room for 15 bytes)
 ; Out:  Y = message length (0-15), C clear
 ;       (with timeouts, C set will mean nothing was read)

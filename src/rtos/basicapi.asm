@@ -1,5 +1,5 @@
 ;========================================================================
-; basicapi.asm - the BASIC API: USR(0) to USR(14)
+; basicapi.asm - the BASIC API: USR(1) to USR(5)
 ;
 ; SYS 49152 points the USR() vector at USR_HANDLER. BASIC calls it with
 ; the USR number in FAC; USR_HANDLER dispatches through USRTBL. Handlers
@@ -42,31 +42,56 @@ FOUT            = $BDDD         ; (not used)
 
 
 ;------------------------------------------------------------------------
-; USR() dispatch table: handler address-1, for an RTS jump
+; USR() dispatch table: handler address-1, for an RTS jump. Grouped
+; in tens: 0-9 tasks, 10-19 scheduling, 20-29 signals and waiting,
+; 30-39 messages. Free numbers go to USR_NONE, so a later version can
+; fill one without moving the others. USR(0) stays VERSION for good.
 ;------------------------------------------------------------------------
-USRTBL          .word USR_GETTID-1      ; USR(0)
-                .word USR_FORK-1        ; USR(1)
-                .word USR_FORBID-1      ; USR(2)
-                .word USR_PERMIT-1      ; USR(3)
-                .word USR_REMTASK-1     ; USR(4)[,TASK]
-                .word USR_SETPRI-1      ; USR(5),TASK[,PRI]
-                .word USR_SETCOOP-1     ; USR(6),TASK[,COOP]
-                .word USR_WAIT-1        ; USR(7),MASK
-                .word USR_SIGNAL-1      ; USR(8),TASK,SIG_SET
-                .word USR_SLEEP-1       ; USR(9),JIFFIES
-                .word USR_WAITM-1       ; USR(10)ADDR,AND[,EOR]
-                .word USR_NQ-1          ; USR(11)STR,TASK
-                .word USR_DQ-1          ; USR(12)
-                .word USR_MAXTASKS-1    ; USR(13)
-                .word USR_STATE-1       ; USR(14),TASK
-                .word USR_QUANTUM-1     ; USR(15),TASK[,QUANTUM]
+USRTBL
+; Tasks
+                .word USR_VERSION-1     ; USR(0)
+                .word USR_GETTID-1      ; USR(1)
+                .word USR_FORK-1        ; USR(2)
+                .word USR_REMTASK-1     ; USR(3)[,TASK]
+                .word USR_NONE-1        ; USR(4)  (JOIN, planned)
+                .word USR_STATE-1       ; USR(5),TASK
+                .word USR_MAXTASKS-1    ; USR(6)
+                .word USR_NONE-1        ; USR(7)
+                .word USR_NONE-1        ; USR(8)
+                .word USR_NONE-1        ; USR(9)
+; Scheduling
+                .word USR_FORBID-1      ; USR(10)
+                .word USR_PERMIT-1      ; USR(11)
+                .word USR_SETPRI-1      ; USR(12),TASK[,PRI]
+                .word USR_SETCOOP-1     ; USR(13),TASK[,COOP]
+                .word USR_QUANTUM-1     ; USR(14),TASK[,QUANTUM]
+                .word USR_NONE-1        ; USR(15)
+                .word USR_NONE-1        ; USR(16)
+                .word USR_NONE-1        ; USR(17)
+                .word USR_NONE-1        ; USR(18)
+                .word USR_NONE-1        ; USR(19)
+; Signals and waiting
+                .word USR_WAIT-1        ; USR(20),MASK
+                .word USR_SIGNAL-1      ; USR(21),TASK,SIG_SET
+                .word USR_SLEEP-1       ; USR(22),JIFFIES
+                .word USR_WAITM-1       ; USR(23)ADDR,AND[,EOR]
+                .word USR_NONE-1        ; USR(24)
+                .word USR_NONE-1        ; USR(25)
+                .word USR_NONE-1        ; USR(26)
+                .word USR_NONE-1        ; USR(27)
+                .word USR_NONE-1        ; USR(28)
+                .word USR_NONE-1        ; USR(29)
+; Messages
+                .word USR_NQ-1          ; USR(30)STR,TASK
+                .word USR_DQ-1          ; USR(31)
 USRTBL_END
 
 ;------------------------------------------------------------------------
 ; USR_HANDLER - USR() entry point. Range-checks the USR number and
 ;       jumps to its handler.
 ; In:   FAC = USR number
-; Errors: ?ILLEGAL QUANTITY ERROR if it is not in USRTBL
+; Errors: ?ILLEGAL QUANTITY ERROR if it is not in USRTBL, or is a
+;       free number there (USR_NONE)
 ;------------------------------------------------------------------------
 USR_HANDLER     JSR AYINT
                 LDA FACMO
@@ -74,7 +99,8 @@ USR_HANDLER     JSR AYINT
                 LDA FACLO
                 CMP #(USRTBL_END-USRTBL)/2
                 BCC ++
-+               JMP FCERR               ; ?ILLEGAL QUANTITY ERROR
++
+USR_NONE        JMP FCERR               ; ?ILLEGAL QUANTITY ERROR
 +               ASL
                 TAY
                 LDA USRTBL+1,Y
@@ -85,12 +111,12 @@ USR_HANDLER     JSR AYINT
 
 
 ;------------------------------------------------------------------------
-; USR(1) - FORK. Returns the new task's ID to the parent, and 255 to
+; USR(2) - FORK. Returns the new task's ID to the parent, and 255 to
 ;       the new task (like fork(), which returns 0 to the child: 0 is a
 ;       valid task ID here). The child starts with the parent's priority and
 ;       co-op, FORBID level 0, and no sleep timer, signals or wait.
 ;       Sharing the parent's co-op, it can't run until the parent
-;       waits or yields, or moves it to another co-op with USR(6).
+;       waits or yields, or moves it to another co-op with USR(13).
 ; Errors: ?OUT OF MEMORY ERROR if every task slot is in use
 ; Switches tasks: no (the child runs when the scheduler picks it)
 ;------------------------------------------------------------------------
@@ -103,20 +129,28 @@ _error          LDX #ERR_OUT_OF_MEMORY  ; every slot is in use
 
 
 ;------------------------------------------------------------------------
-; USR(0) - return the running task's ID
+; USR(0) - return the API version: major*100 + minor (100 = 1.0). The
+;       v0.9 USR(0) returned the task ID (0-15), so USR(0)<100 means no
+;       1.0 API. This number never changes meaning.
+;------------------------------------------------------------------------
+USR_VERSION     LDY #API_VERSION
+                JMP SNGFLT
+
+;------------------------------------------------------------------------
+; USR(1) - return the running task's ID
 ;------------------------------------------------------------------------
 USR_GETTID      LDY TID
                 JMP SNGFLT
 
 ;------------------------------------------------------------------------
-; USR(2) - FORBID. Returns the new FORBID level.
+; USR(10) - FORBID. Returns the new FORBID level.
 ;------------------------------------------------------------------------
 USR_FORBID      JSR FORBID
                 LDY TS_ENABLE
                 JMP SNGFLT
 
 ;------------------------------------------------------------------------
-; USR(3) - PERMIT. Returns the new FORBID level (0 = switching allowed).
+; USR(11) - PERMIT. Returns the new FORBID level (0 = switching allowed).
 ;------------------------------------------------------------------------
 USR_PERMIT      JSR PERMIT
                 LDY TS_ENABLE
@@ -136,20 +170,20 @@ GETTASK         JSR COMBYT
 +               RTS
 
 ;------------------------------------------------------------------------
-; USR(13) - return the number of tasks available
+; USR(6) - return the number of tasks available
 ;------------------------------------------------------------------------
 USR_MAXTASKS    LDY MAX_TASKS
                 JMP SNGFLT
 
 ;------------------------------------------------------------------------
-; USR(14),TASK - return the task's state (TS_xxx)
+; USR(5),TASK - return the task's state (TS_xxx)
 ;------------------------------------------------------------------------
 USR_STATE       JSR GETTASK
                 JSR GET_STATE
                 JMP SNGFLT
 
 ;------------------------------------------------------------------------
-; USR(5),TASK[,PRI] - get or set the task's priority. With ",PRI",
+; USR(12),TASK[,PRI] - get or set the task's priority. With ",PRI",
 ;       sets it; without, leaves it. Either way, returns the priority
 ;       the task had before the call.
 ;------------------------------------------------------------------------
@@ -172,7 +206,7 @@ USR_SETPRI      JSR GETTASK
 _get            JMP SNGFLT
 
 ;------------------------------------------------------------------------
-; USR(15),TASK[,QUANTUM] - get or set the task's quantum: the jiffies
+; USR(14),TASK[,QUANTUM] - get or set the task's quantum: the jiffies
 ;       it may run before a task of equal priority in another co-op can
 ;       take over. 0 = no time limit (it runs until it waits or yields,
 ;       or a higher priority pre-empts it). New tasks inherit their
@@ -198,7 +232,7 @@ USR_QUANTUM     JSR GETTASK
 _get            JMP SNGFLT
 
 ;------------------------------------------------------------------------
-; USR(6),TASK[,COOP] - get the task's co-op, or move it to another
+; USR(13),TASK[,COOP] - get the task's co-op, or move it to another
 ;       (0-15). With ",COOP", moves it; without, leaves it. Either way,
 ;       returns the co-op the task was in before the call.
 ; Errors: ?ILLEGAL QUANTITY ERROR for a co-op above 15
@@ -225,7 +259,7 @@ USR_SETCOOP     JSR GETTASK
 _get            JMP SNGFLT
 
 ;------------------------------------------------------------------------
-; USR(7),MASK - wait for any signal in MASK. Always passes through the
+; USR(20),MASK - wait for any signal in MASK. Always passes through the
 ;       scheduler, so it is a yield point even if a signal is already
 ;       there. Returns the signals in MASK that woke the task.
 ;       Signals: $80 free, $40 timer, $20 memory, $10 queue,
@@ -239,7 +273,7 @@ USR_WAIT        JSR COMBYT
                 JMP SNGFLT
 
 ;------------------------------------------------------------------------
-; USR(8),TASK,SIG_SET - post signals to a task. If it was waiting for
+; USR(21),TASK,SIG_SET - post signals to a task. If it was waiting for
 ;       one of them, the scheduler runs at once. Returns the task's
 ;       signal set when SIGNAL returns: if the task has run by then, it
 ;       has already cleared the signals that woke it.
@@ -257,7 +291,7 @@ USR_SIGNAL      JSR GETTASK
                 JMP SNGFLT
 
 ;------------------------------------------------------------------------
-; USR(9),JIFFIES - sleep for 0-65535 jiffies. Returns the signals that
+; USR(22),JIFFIES - sleep for 0-65535 jiffies. Returns the signals that
 ;       woke the task.
 ; Switches tasks: yes
 ;------------------------------------------------------------------------
@@ -269,7 +303,7 @@ USR_SLEEP       JSR CHKCOM
                 JMP SNGFLT
 
 ;------------------------------------------------------------------------
-; USR(10)ADDR,AND[,EOR] - wait until (PEEK(ADDR) EOR EOR) AND AND is
+; USR(23)ADDR,AND[,EOR] - wait until (PEEK(ADDR) EOR EOR) AND AND is
 ;       non-zero. Returns that value. Duplicates WAIT_MEMORY.
 ; Switches tasks: yes
 ;------------------------------------------------------------------------
@@ -299,7 +333,7 @@ USR_WAITM       JSR GETNUM              ; POKER = address, X = AND mask
                 JMP SNGFLT
 
 ;------------------------------------------------------------------------
-; USR(11)STR,TASK - send STR to TASK's queue as one message. Any task
+; USR(30)STR,TASK - send STR to TASK's queue as one message. Any task
 ;       can send to any task. Waits until the queue has room for it.
 ;       TASK gets QUEUE_SIGNAL, and runs at once if it was waiting and
 ;       its priority allows. STR "" sends an empty message.
@@ -338,7 +372,7 @@ USR_NQ          JSR FRMEVL
 +               JMP GIVAYF              ; A/Y = length, or -1
 
 ;------------------------------------------------------------------------
-; USR(12) - receive the next message from the running task's own
+; USR(31) - receive the next message from the running task's own
 ;       queue as a string, waiting until there is one. An empty
 ;       message returns "". (With timeouts, a timeout will return ""
 ;       too.)
@@ -359,7 +393,7 @@ USR_DQ          JSR DQ_WAIT             ; A = message length
                 JMP PUTNEW              ; return the new string
 
 ;------------------------------------------------------------------------
-; USR(4)[,TASK] - end TASK, or the running task if no TASK is given.
+; USR(3)[,TASK] - end TASK, or the running task if no TASK is given.
 ;       Returns 0 (when it returns at all).
 ; Switches tasks: yes
 ;------------------------------------------------------------------------

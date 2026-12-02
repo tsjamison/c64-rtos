@@ -1,7 +1,7 @@
 // This is a pseudo-c file to help better understand
 // the assembly code flow of the queue routines in api.asm
 // (ENQUEUE, DEQUEUE and their helpers) and basicapi.asm
-// (USR(11), USR(12)). The spec is claude/queue-spec.md in
+// (USR(30), USR(31)). The spec is claude/queue-spec.md in
 // the project.
 //
 // Each task has its own 16-byte ring buffer of messages: a length
@@ -132,7 +132,7 @@ u8 DEQUEUE(u8 *dst) {
 // POST_WRITERS: send QUEUE_SIGNAL to every task waiting to write to
 // 'owner's queue. IRQs are masked. Returns true if one of them was
 // waiting for it. Used when the owner reads, and when it ends
-// (USR(4), END_TASK), so the writers see it has ended and give up.
+// (USR(3), END_TASK), so the writers see it has ended and give up.
 bool POST_WRITERS(u8 owner) {
 	woke = false;
 	for (y = MAX_TASKS-1; y >= 0; y--) {
@@ -145,7 +145,7 @@ bool POST_WRITERS(u8 owner) {
 	return woke;
 }
 
-// USR(11)STR,TASK: returns LEN(STR), or -1 if not sent.
+// USR(30)STR,TASK: returns LEN(STR), or -1 if not sent.
 float USR_NQ(void) {
 	s = FRMEVL();			// STR
 	len = LEN1(s);
@@ -158,7 +158,7 @@ float USR_NQ(void) {
 	return len;
 }
 
-// USR(12): returns the next message as a string.
+// USR(31): returns the next message as a string.
 string USR_DQ(void) {
 	len = DQ_WAIT();
 	str = STRSPA(len);		// exactly the message's length (may
@@ -169,8 +169,8 @@ string USR_DQ(void) {
 
 // Elsewhere:
 // - INITIALIZE: qhead = qlen = 0 and nq_to = NO_TASK for every task.
-// - USR(1) FORK and NEW_TASK: the child gets qhead = qlen = 0 and
+// - USR(2) FORK and NEW_TASK: the child gets qhead = qlen = 0 and
 //   nq_to = NO_TASK, so it starts with an empty queue.
-// - USR(4) and END_TASK: after setting the task to TS_INVALID, call
+// - USR(3) and END_TASK: after setting the task to TS_INVALID, call
 //   POST_WRITERS(task) with IRQs masked. Writers waiting for room wake,
 //   see the owner has ended, and return false.

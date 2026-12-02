@@ -10,7 +10,7 @@
 // IRQ (FORBID or not) before it decides whether to enter UM_TS.
 
 // Entry for voluntary switches (WAIT, SIGNAL, a queue read that
-// frees room, END_TASK, USR(4)). Fakes the frame an IRQ would
+// frees room, END_TASK, USR(3)). Fakes the frame an IRQ would
 // leave: the JSR return address is bumped by one (RTI doesn't add
 // 1 like RTS does), then P, then A three times standing in for A,
 // X and Y. So A survives a voluntary switch, but X and Y come back

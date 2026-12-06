@@ -4,7 +4,7 @@ BASIC programs that exercise `USR(1)`–`USR(5)`. Each program prints one `pass`
 
 ## Running
 
-The built programs are in `release/` next to `rtos`: `test1` to `test15` and `knownbugs`. `test12` also loads `test12ml`. `test10` also loads `test10ml`, its machine-language part. Each one starts with `load"rtos",8,1`, so `rtos` must be on device 8, the same way `demo` works.
+The built programs are in `release/` next to `rtos`: `test1` to `test16` and `knownbugs`. `test12` also loads `test12ml`. `test10` also loads `test10ml`, its machine-language part. Each one starts with `load"rtos",8,1`, so `rtos` must be on device 8, the same way `demo` works.
 
 ```
 load"test1",8
@@ -20,7 +20,7 @@ You need an REU. Test 5's second part needs at least 10 tasks (a 512KB REU), and
 ```
 bash tools/setup-vice.sh                 # once per session: unpacks 64tass and VICE into ~/opt
 python3 tools/c64run.py test1            # one test
-python3 tools/c64run.py --all            # test1..test15 and a summary
+python3 tools/c64run.py --all            # test1..test16 and a summary (about 3 minutes)
 python3 tools/c64run.py knownbugs --keys '3\n' --until error
 python3 tools/c64run.py knownbugs --keys '1\n' --until error --regs
 ```
@@ -56,13 +56,14 @@ python3 src/tests/bas2prg.py src/tests/test1.bas release/test1
 | `test13` | Task switches during BASIC's garbage collection | Lowers MEMSIZ to give a small string space, then two tasks of equal priority (quantum 4) keep replacing 20 strings for 20 seconds, so garbage collection runs often and lasts many jiffies, and check them regularly. Switching BASIC tasks mid-statement made strings come back wrong, or lost a new array (`?BAD SUBSCRIPT ERROR`). Each task must finish at least one check round. Slow: about 25 seconds |
 | `test14` | Switching BASIC tasks between statements | A priority-1 task's 30-jiffy sleeps end on time (at most 32) while two BASIC busy loops run; a task waiting in INPUT doesn't stop the others |
 | `test15` | The string margin below FRETOP | Task P prints a 255-character temporary string (`a$+b$`) at the top of the screen three times and checks every cell, while task B churns strings in the same small string space at quantum 1, so switches land inside PRINT's KERNAL output. With no margin, P's printing goes wrong and it crashes; with 256 bytes it passes. Slow: about 60 seconds |
+| `test16` | Timeouts | Task 0 runs at priority 1 beside a keeper task. `USR(20)`, `USR(23)` and `USR(31)` with T = 30 return 0 or "" after 29-36 jiffies, and with T = 0 at once; T = 0 still sees a signal, match or message that is already there. A signal that ends a wait early leaves no deadline behind. 65535 waits for ever, but a signal still wakes the task; `USR(22),65535` sleeps for ever. `USR(31),60` woken every 10 jiffies by queue signals with no message still returns "" after 58-70 jiffies. `USR(30)` to a full queue returns -1 after T, or at once for T = 0 |
 | `knownbugs` | Issues a test can't check safely | A menu: FORK with no free slot, `USR(200)`, a task ID past the arrays, a co-op over 15, the idle border stripes, a 16-byte `USR(30)` message, a free USR number. Each choice says what fixed and open look like |
 
 Most `knownbugs` choices hang or crash the machine while their issue is open. Reset after each.
 
 ### Results with the Nov 22 code
 
-Run headless in VICE on Nov 22, with message queues (`claude/queue-spec.md` in the project): all 93 checks pass. `test10` (Nov 30) adds 14 machine-language checks and `test11` 4 checks of the shared clock and keyboard. With the get forms of `USR(12)` and `USR(13)` (Dec 1, 3 more checks in `test1`), all 114 pass. With quantum (`test12`, 8 checks), all 122 pass. With BASIC tasks switched only between statements (`test13` and `test14`, 6 checks), all 128 pass. With `test15` (2 checks of the 256-byte string margin), all 130 pass. With PERMIT keeping the I flag and SIGNAL_IRQ (Dec 2, 2 more checks in `test10`), all 132 pass on PAL and NTSC. With the USR table renumbered in tens (Dec 2, `USR(0)` VERSION checked in `test1`), all 133 pass on PAL and NTSC; `test14`'s INPUT check now keeps task 0 at priority 1, so an equal task's quantum doesn't count against its 32-jiffy limit. `knownbugs` choice 6 gives `?ILLEGAL QUANTITY ERROR` as expected.
+Run headless in VICE on Nov 22, with message queues (`claude/queue-spec.md` in the project): all 93 checks pass. `test10` (Nov 30) adds 14 machine-language checks and `test11` 4 checks of the shared clock and keyboard. With the get forms of `USR(12)` and `USR(13)` (Dec 1, 3 more checks in `test1`), all 114 pass. With quantum (`test12`, 8 checks), all 122 pass. With BASIC tasks switched only between statements (`test13` and `test14`, 6 checks), all 128 pass. With `test15` (2 checks of the 256-byte string margin), all 130 pass. With PERMIT keeping the I flag and SIGNAL_IRQ (Dec 2, 2 more checks in `test10`), all 132 pass on PAL and NTSC. With the USR table renumbered in tens (Dec 2, `USR(0)` VERSION checked in `test1`), all 133 pass on PAL and NTSC; `test14`'s INPUT check now keeps task 0 at priority 1, so an equal task's quantum doesn't count against its 32-jiffy limit. With timeouts (Dec 5, `test16`, 16 checks), all 149 pass on PAL and NTSC. `knownbugs` choice 6 gives `?ILLEGAL QUANTITY ERROR` as expected.
 
 `knownbugs` on the same day:
 

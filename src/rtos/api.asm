@@ -142,19 +142,46 @@ _ready          LDY #TS_READY
 _done           RTS
 
 ;------------------------------------------------------------------------
-; WAIT - sleep until any of the signals in A arrives.
+; WAIT - sleep until any of the signals in A arrives, or the timeout
+;       set by TIMEOUT runs out (no TIMEOUT: wait for ever).
 ;       Releases the task's co-op. A = 0 yields: the task stays READY
 ;       and runs again at once, unless another task of equal or higher
 ;       priority can run. Signals that arrived before the call satisfy
 ;       it without waiting, but the call still goes through the
 ;       scheduler, so it yields in the same way.
 ; In:   A = signal mask (0 = yield)
-; Out:  A = the signals in the mask that woke the task (now cleared)
+; Out:  A = the signals in the mask that woke the task (now cleared);
+;       0 if the timeout ran out first
+; Uses: A X Y
+; Switches tasks: yes
+; Note: ends with CLI. Ends the timeout (TIMEOUT_END).
+;------------------------------------------------------------------------
+WAIT            PHA                     ; the caller's mask
+                JSR WAIT_T
+                TSX
+                AND STACK+1,X           ; only the caller's signals
+                TAY
+                PLA
+                TYA
+                JMP TIMEOUT_END         ; (keeps A)
+
+;------------------------------------------------------------------------
+; WAIT_T - WAIT's inner part, for routines that wait in a loop: waits
+;       for the signals in A or TIMER_SIGNAL, and leaves the timeout
+;       running, so a wait that wakes for another reason and waits
+;       again keeps its deadline. TIMER_SIGNAL is only posted while a
+;       timeout is set, so with none this waits for A alone.
+; In:   A = signal mask (0 = yield)
+; Out:  A = the signals that woke the task (now cleared), TIMER_SIGNAL
+;       included
 ; Uses: A X Y
 ; Switches tasks: yes
 ; Note: ends with CLI
 ;------------------------------------------------------------------------
-WAIT            LDY TID
+WAIT_T          TAX
+                BEQ +                   ; 0: just yield
+                ORA #TIMER_SIGNAL       ; a timeout running out ends it too
++               LDY TID
                 STA WAIT0,Y
                 JSR COOP_RELEASE        ; let the co-op's other tasks run
                 LDA WAIT0,Y
@@ -177,9 +204,9 @@ WAIT            LDY TID
                 EOR #$FF
                 AND SIGNAL0,Y
                 STA SIGNAL0,Y           ; clear them
-                CLI
-                LDA #$00
-                STA WAIT0,Y
+                LDA #$00                ; and stop waiting, before INT can
+                STA WAIT0,Y             ; post another (WAITM): a signal it
+                CLI                     ; posted now would be left over
                 TXA
                 RTS
 
@@ -227,38 +254,107 @@ SIGNAL_IRQ      PHP
                 RTS
 
 ;------------------------------------------------------------------------
-; SLEEP - sleep the running task for a number of jiffies.
-;       0 jiffies just yields.
-; In:   A = jiffies hi, Y = jiffies lo   (note: hi in A, unlike NEW_TASK)
-; Out:  A = signals that woke the task (TIMER_SIGNAL, or 0 for a yield)
+; SLEEP - sleep the running task for a number of jiffies: a wait for
+;       nothing, with a timeout. 0 jiffies just yields. 65535 ($FFFF)
+;       sleeps for ever: only END_TASK ends it.
+; In:   A = jiffies hi, Y = jiffies lo   (note: hi in A, unlike TIMEOUT)
+; Out:  A = TIMER_SIGNAL, or 0 for a yield
 ; Uses: A X Y
 ; Switches tasks: yes
+; Note: ends with CLI
 ;------------------------------------------------------------------------
-SLEEP           LDX TID
-                SEI
-                STA SLEEP1,X
+SLEEP           PHA
                 TYA
-                STA SLEEP0,X
-                ORA SLEEP1,X
-                CLI
-                BEQ +
+                TAX                     ; X = lo
+                PLA
+                TAY                     ; Y = hi
+                BNE +
+                TXA
+                BEQ ++                  ; 0: yield (A = 0)
++               JSR TIMEOUT
                 LDA #TIMER_SIGNAL
-                BNE ++                  ; always taken
-+               LDA #$00                ; 0 jiffies: yield
-+               JSR WAIT
++               JMP WAIT
+
+;------------------------------------------------------------------------
+; TIMEOUT - set a timeout for the running task's next WAIT, SLEEP,
+;       WAIT_MEMORY, ENQUEUE or DEQUEUE. Call it just before. That call
+;       gives up when the time runs out, after checking once more, and
+;       ends the timeout: without TIMEOUT, they wait for ever.
+;       Uses the task's sleep counter, which INT counts down, posting
+;       TIMER_SIGNAL when it runs out.
+; In:   X = jiffies lo, Y = jiffies hi
+;       0      = run out at once: check, yield once, check again
+;       $FFFF  = no timeout: wait for ever
+; Out:  X = running task ID
+; Uses: A X
+; Note: leaves the I flag as it was on entry
+;------------------------------------------------------------------------
+TIMEOUT         PHP
+                SEI
+                TYA
+                PHA                     ; hi
+                TXA                     ; lo
+                LDX TID
+                STA SLEEP0,X
+                PLA
+                STA SLEEP1,X
+                LDA SIGNAL0,X           ; no timer signal left over
+                AND #$FF-TIMER_SIGNAL
+                STA SIGNAL0,X
+                LDA SLEEP0,X
+                AND SLEEP1,X
+                CMP #$FF
+                BEQ _never
+                LDA SLEEP0,X
+                ORA SLEEP1,X
+                BNE _done               ; INT counts it down from here
+                LDA #TIMER_SIGNAL       ; 0: run out already
+                ORA SIGNAL0,X
+                STA SIGNAL0,X
+                BNE _done               ; always taken
+_never          LDA #$00
+                STA SLEEP0,X
+                STA SLEEP1,X
+_done           PLP
+                RTS
+
+;------------------------------------------------------------------------
+; TIMEOUT_END - end the running task's timeout: stop its sleep counter
+;       and clear TIMER_SIGNAL, so neither is left over for the next
+;       wait. Every routine that takes a timeout ends with it.
+; In:   -
+; Out:  -       (A, Y and the flags as on entry)
+; Uses: X
+; Note: leaves the I flag as it was on entry
+;------------------------------------------------------------------------
+TIMEOUT_END     PHA
+                PHP
+                SEI
+                LDX TID
+                LDA #$00
+                STA SLEEP0,X
+                STA SLEEP1,X
+                LDA SIGNAL0,X
+                AND #$FF-TIMER_SIGNAL
+                STA SIGNAL0,X
+                PLP
+                PLA
                 RTS
 
 ;------------------------------------------------------------------------
 ; WAIT_MEMORY - sleep until (PEEK(address) EOR eor) AND and is non-zero,
-;       like BASIC's WAIT. INT tests the address every jiffy.
+;       like BASIC's WAIT, or the timeout set by TIMEOUT runs out. INT
+;       tests the address every jiffy.
 ; In:   POKER  ($14/$15) = address
 ;       ANDMSK ($49)     = AND mask
 ;       EORMSK ($4A)     = EOR mask
-; Out:  Y = (PEEK(address) EOR eor) AND and, as INT found it
+; Out:  Y = (PEEK(address) EOR eor) AND and, as INT found it; 0 if the
+;       timeout ran out first (a match is never 0)
 ;       X = running task ID
-;       A = signals that woke the task
+;       A = WAITM_SIGNAL, or 0 on a timeout
 ; Uses: A X Y
 ; Switches tasks: yes
+; Note: ends with CLI. Ends the timeout (TIMEOUT_END).
 ;------------------------------------------------------------------------
 WAIT_MEMORY     LDY TID
                 LDA ANDMSK
@@ -272,12 +368,43 @@ WAIT_MEMORY     LDY TID
                 STA POKER0+0,Y
                 LDA POKER+1
                 STA POKER0+1,Y
+                                        ; falls through
+;------------------------------------------------------------------------
+; WAITM_SET - WAIT_MEMORY with the address and masks already in the
+;       running task's POKER0, ANDMSK0 and EORMSK0. USR(23) uses it:
+;       BASIC keeps the variable a LET assigns to in $49/$4A, so the
+;       masks can't go through ANDMSK and EORMSK there.
+; Out:  as WAIT_MEMORY
+;------------------------------------------------------------------------
+WAITM_SET       LDY TID
+                SEI                     ; no result or signal left over
+                LDA #$00                ; from an earlier wait
+                STA WAITM0,Y
+                LDA SIGNAL0,Y
+                AND #$FF-WAITM_SIGNAL
+                STA SIGNAL0,Y
+                CLI
                 LDA #WAITM_SIGNAL
                 JSR WAIT
 
                 LDX TID
                 LDY WAITM0,X
-                RTS
+                BNE +                   ; INT found a match
+                TXA                     ; out of time: test the memory once
+                ASL                     ; more, as INT does, in case it
+                TAY                     ; matches now (with timeout 0, INT
+                LDA POKER0+0,Y          ; has had no jiffy to test it)
+                STA POKER+0
+                LDA POKER0+1,Y
+                STA POKER+1
+                LDY #$00
+                LDA (POKER),Y
+                EOR EORMSK0,X
+                AND ANDMSK0,X
+                TAY                     ; Y = the value, or 0
+                BEQ ++
++               LDA #WAITM_SIGNAL
++               RTS
 
 ;------------------------------------------------------------------------
 ; Queues. Each task has its own QSIZE-byte ring buffer in QDATA0, at
@@ -326,14 +453,17 @@ QINDEX          AND #QSIZE-1
 ; Out:  C clear: sent, Y = length
 ;       C set: not sent, Y = $FF. Happens when the length is over 15,
 ;       when the queue is the caller's own and lacks room (nobody else
-;       would empty it), or when the owner ends while we wait.
+;       would empty it), when the owner ends while we wait, or when the
+;       timeout set by TIMEOUT runs out first.
 ; Uses: A X Y
 ; Switches tasks: yes, while the queue lacks room, and when the owner
 ;       was waiting
-; Note: ends with CLI
+; Note: ends with CLI. Ends the timeout (TIMEOUT_END).
 ;------------------------------------------------------------------------
 ENQUEUE         CPY #QMSGMAX+1
-                BCS _toolong
+                BCC +
+                JMP _toolong
++
                 TYA
                 LDY TID
                 STA NQ_LEN0,Y
@@ -344,6 +474,8 @@ ENQUEUE         CPY #QMSGMAX+1
                 TXA
                 STA NQ_TO0,Y            ; from now on, the owner signals us
                                         ; when it reads
+                LDA #$00                ; on our stack: non-zero once the
+                PHA                     ; timeout has run out
 
 _loop           JSR FORBID              ; no other writer can get in
                 LDX TID
@@ -362,11 +494,20 @@ _loop           JSR FORBID              ; no other writer can get in
                 TAY
                 LDA TASK_STATE0,Y
                 BEQ _fail               ; the owner has ended
+                TSX
+                LDA STACK+1,X
+                BNE _fail               ; out of time, and still no room
                 LDA #QUEUE_SIGNAL       ; wait for the owner to read. A signal
-                JSR WAIT                ; posted already returns at once
+                JSR WAIT_T              ; posted already returns at once
+                AND #TIMER_SIGNAL
+                BEQ _loop
+                TSX                     ; out of time: check once more
+                STA STACK+1,X
                 JMP _loop
 
-_write          JSR NQ_WRITE
+_write          PLA                     ; (FORBID still held)
+                JSR TIMEOUT_END
+                JSR NQ_WRITE
                 JSR PERMIT
                 LDX TID
                 LDY NQ_TO0,X            ; Y = queue owner
@@ -379,10 +520,12 @@ _write          JSR NQ_WRITE
                 CLC
                 RTS
 
-_fail           LDX TID
+_fail           PLA
+                LDX TID
                 LDA #NO_TASK
                 STA NQ_TO0,X
-_toolong        LDY #$FF
+_toolong        JSR TIMEOUT_END
+                LDY #$FF
                 SEC
                 RTS
 
@@ -441,22 +584,43 @@ NQ_WRITE        LDX TID
                 RTS
 
 ;------------------------------------------------------------------------
-; DQ_WAIT - wait until the running task's queue holds a message.
+; DQ_WAIT - wait until the running task's queue holds a message, or
+;       the timeout set by TIMEOUT runs out.
 ;       Used by DEQUEUE and USR(31).
 ; In:   -
-; Out:  A = length of the next message (0-15)
+; Out:  C clear: A = length of the next message (0-15)
+;       C set: the timeout ran out and the queue is still empty
 ; Uses: A X Y
 ; Switches tasks: yes, while the queue is empty
+; Note: ends the timeout (TIMEOUT_END)
 ;------------------------------------------------------------------------
-DQ_WAIT         LDX TID
+DQ_WAIT         LDA #$00                ; on our stack: non-zero once the
+                PHA                     ; timeout has run out
+_loop           LDX TID
                 LDA QLEN0,X
-                BNE +
+                BNE _got
+                TSX
+                LDA STACK+1,X
+                BNE _none               ; out of time, and still empty
                 LDA #QUEUE_SIGNAL       ; empty: wait for a writer. A stale
-                JSR WAIT                ; signal just brings us back here
-                JMP DQ_WAIT
-+               LDA QHEAD0,X            ; only we read, so this message
+                JSR WAIT_T              ; signal just brings us back here
+                AND #TIMER_SIGNAL
+                BEQ _loop
+                TSX                     ; out of time: check once more
+                STA STACK+1,X
+                JMP _loop
+
+_got            PLA
+                LDA QHEAD0,X            ; only we read, so this message
                 JSR QINDEX              ; stays put
                 LDA QDATA0,X
+                JSR TIMEOUT_END         ; (keeps A)
+                CLC
+                RTS
+
+_none           PLA
+                JSR TIMEOUT_END
+                SEC
                 RTS
 
 ;------------------------------------------------------------------------
@@ -523,19 +687,22 @@ DQ_COPY         JSR FORBID              ; DEQUEUE_L and SCRATCH are shared
 
 ;------------------------------------------------------------------------
 ; DEQUEUE - read the next message from the running task's own queue,
-;       waiting until there is one.
+;       waiting until there is one, or the timeout set by TIMEOUT
+;       runs out.
 ;       Not in the jump table yet. USR(31) uses DQ_WAIT and DQ_COPY.
 ; In:   INDEX1 ($22/$23) = where to put the message (room for 15 bytes)
 ; Out:  Y = message length (0-15), C clear
-;       (with timeouts, C set will mean nothing was read)
+;       C set: the timeout ran out first, nothing read, Y = $FF
 ; Uses: A X Y
 ; Switches tasks: yes, while the queue is empty, and when a writer was
 ;       waiting for room
 ; Note: ends with CLI
 ;------------------------------------------------------------------------
 DEQUEUE         JSR DQ_WAIT             ; INDEX1 survives the wait: zero
-                JMP DQ_COPY             ; page is part of each task's
-                                        ; own saved memory
+                BCC +                   ; page is part of each task's
+                LDY #$FF                ; own saved memory
+                RTS                     ; timed out: C set, nothing read
++               JMP DQ_COPY
 
 ;------------------------------------------------------------------------
 ; POST_WRITERS - send QUEUE_SIGNAL to every task waiting to write to

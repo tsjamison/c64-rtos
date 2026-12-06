@@ -118,6 +118,8 @@ NO_TASK         = $FF           ; NTID value when the scheduler found no task
                 JMP GET_TID
                 .cerror * != RTOS_SIGNALIRQ, "jump table moved: RTOS_SIGNALIRQ"
                 JMP SIGNAL_IRQ
+                .cerror * != RTOS_TIMEOUT, "jump table moved: RTOS_TIMEOUT"
+                JMP TIMEOUT
 ; Planned:      ENQUEUE, DEQUEUE
 
 
@@ -508,8 +510,11 @@ COOP_OWNER      .fill MXCOOPS   ; task holding each co-op, COOP_FREE = free
 XFER_RET        .word ?         ; where XFER_BASIC_XY returns to
 INT_POKER       .word ?         ; INT scratch: saved POKER
 
+; REU_SIZE's 257-byte buffer shares memory with the queue data: it runs
+; only from INITIALIZE, before the queues are reset.
+REU_TEMP                        ; REU_SIZE: probe byte + one saved byte per bank
 QDATA0          .fill MXTASKS*QSIZE ; queue data, QSIZE bytes per task
-REU_TEMP        .fill 257       ; REU_SIZE: probe byte + one saved byte per bank
+                .fill 257-MXTASKS*QSIZE ; the rest of REU_TEMP
 REU_LAST        .byte ?         ; REU_SIZE: last bank number read back
 SIZEL           .byte ?         ; REU_SIZE: banks found, lo (INITIALIZE
 SIZEH           .byte ?         ;   reuses them on a second run), hi

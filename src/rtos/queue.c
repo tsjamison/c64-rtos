@@ -13,6 +13,13 @@
 // Every queue wait is for QUEUE_SIGNAL, which only means "something
 // changed": each wait is a loop that checks the queue again.
 //
+// Timeouts: TIMEOUT(t), called just before, sets the task's sleep
+// counter (t = 0: run out already; t = 0xFFFF: none). The waits use
+// WAIT_T, which also wakes for TIMER_SIGNAL and leaves the counter
+// running, so a wait that loops keeps its deadline. When the time
+// runs out, the loop checks the queue once more, then gives up.
+// TIMEOUT_END() stops the counter on every way out.
+//
 // u8 is an unsigned byte. MAX_TASKS <= MXTASKS = 16.
 
 #define QSIZE		16
@@ -47,8 +54,12 @@ u8 next(u8 x, u8 base) {
 // ENQUEUE: send a message of len bytes from src to task 'to'.
 // Returns true (carry clear) if sent, false (carry set) if not.
 bool ENQUEUE(u8 *src, u8 len, u8 to) {
-	if (len > QMSGMAX)
+	bool expired = false;		// on the stack in the assembly
+
+	if (len > QMSGMAX) {
+		TIMEOUT_END();
 		return false;
+	}
 	nq_len[tid] = len;
 	nq_adr[tid] = src;
 	nq_to[tid] = to;		// from now on, 'to' signals us when it reads
@@ -59,13 +70,16 @@ bool ENQUEUE(u8 *src, u8 len, u8 to) {
 			break;		// fits: write it, still forbidden
 		PERMIT();
 
-		if (to == tid || task_state[to] == TS_INVALID) {
+		if (to == tid || task_state[to] == TS_INVALID || expired) {
 			nq_to[tid] = NO_TASK;	// own queue (nobody would empty
-			return false;		// it), or the owner has ended
+			TIMEOUT_END();		// it), the owner has ended, or
+			return false;		// out of time
 		}
-		WAIT(QUEUE_SIGNAL);	// wait for 'to' to read. A signal
-	}				// posted already returns at once
+		if (WAIT_T(QUEUE_SIGNAL) & TIMER_SIGNAL)	// a signal posted
+			expired = true;	// already returns at once. Out of
+	}				// time: check once more
 
+	TIMEOUT_END();
 	NQ_WRITE();
 	PERMIT();
 	nq_to[tid] = NO_TASK;
@@ -91,10 +105,20 @@ void NQ_WRITE(void) {
 }
 
 // DQ_WAIT: wait until our own queue holds a message, and return its
-// length. Only we read our queue, so that message stays put.
-u8 DQ_WAIT(void) {
-	while (qlen[tid] == 0)
-		WAIT(QUEUE_SIGNAL);	// a stale signal just loops
+// length (carry clear); or -1 (carry set) if the time ran out with the
+// queue still empty. Only we read our queue, so that message stays put.
+int DQ_WAIT(void) {
+	bool expired = false;		// on the stack in the assembly
+
+	while (qlen[tid] == 0) {
+		if (expired) {
+			TIMEOUT_END();
+			return -1;	// carry set
+		}
+		if (WAIT_T(QUEUE_SIGNAL) & TIMER_SIGNAL)	// a stale signal
+			expired = true;			// just loops
+	}
+	TIMEOUT_END();
 	return qdata[QINDEX(qhead[tid], tid)];
 }
 
@@ -123,9 +147,10 @@ u8 DQ_COPY(u8 *dst) {
 // DEQUEUE: the machine-language call. dst (INDEX1, $22/$23) needs
 // room for 15 bytes. It survives the wait without being saved,
 // because zero page is part of each task's own saved memory.
-// (With timeouts, carry set will mean nothing was read.)
-u8 DEQUEUE(u8 *dst) {
-	DQ_WAIT();
+// Carry set (-1 here) means the time ran out and nothing was read.
+int DEQUEUE(u8 *dst) {
+	if (DQ_WAIT() < 0)
+		return -1;
 	return DQ_COPY(dst);
 }
 
@@ -145,7 +170,7 @@ bool POST_WRITERS(u8 owner) {
 	return woke;
 }
 
-// USR(30)STR,TASK: returns LEN(STR), or -1 if not sent.
+// USR(30)STR,TASK[,T]: returns LEN(STR), or -1 if not sent.
 float USR_NQ(void) {
 	s = FRMEVL();			// STR
 	len = LEN1(s);
@@ -153,14 +178,18 @@ float USR_NQ(void) {
 		FCERR();		// ?ILLEGAL QUANTITY ERROR
 	task = GETTASK();		// ?ILLEGAL QUANTITY if TASK >= MAX_TASKS
 					// (len and address kept on the stack)
+	GET_TIMEOUT();			// ",T", or none: TIMEOUT(0xFFFF)
 	if (!ENQUEUE(s.address, len, task))
 		return -1;
 	return len;
 }
 
-// USR(31): returns the next message as a string.
+// USR(31)[,T]: returns the next message as a string, or "" if T ran out.
 string USR_DQ(void) {
+	GET_TIMEOUT();
 	len = DQ_WAIT();
+	if (len < 0)
+		return STRSPA(0);	// timed out: ""
 	str = STRSPA(len);		// exactly the message's length (may
 					// garbage collect; the queue can't change)
 	DQ_COPY(str.address);

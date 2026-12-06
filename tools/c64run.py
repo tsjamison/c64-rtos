@@ -9,7 +9,7 @@ through VICE's remote monitor about once a second; the run ends when the
 usage:
   tools/c64run.py test1                     run one program, print the screen
   tools/c64run.py knownbugs --keys '4\\n'     type extra keys after RUN
-  tools/c64run.py --all                     run test1..test15, print a summary
+  tools/c64run.py --all                     run test1..test16, print a summary
 options:
   --until TEXT    stop when TEXT is on screen (default: "passed,")
   --timeout SECS  give up after SECS real seconds (default 180)
@@ -196,7 +196,7 @@ def main():
     keys = a.keys                 # passed to VICE as typed, e.g. "4\\n"
     if a.all:
         summary = []
-        for n in range(1, 16):
+        for n in range(1, 17):
             prog = "test%d" % n
             text, secs = run(prog, until="passed,", timeout=a.timeout, ntsc=a.ntsc,
                              drive=a.drive)

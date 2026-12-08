@@ -26,12 +26,12 @@ The following RTOS BASIC functions are implemented. They are grouped in tens: 0-
 | SETPRI     | USR(12),TASK[,PRI]    | Get/Set Task Priority. High priority tasks prevent low priority tasks from running |
 | SETCOOP    | USR(13),TASK[,COOP]   | Get/Set Task Co-op. Tasks in same co-op are co-operative. Tasks in different co-ops are pre-emptive |
 | SETQTM     | USR(14),TASK[,QUANTUM] | Get/Set Task Quantum. 1=FreeRTOS, 4=AmigaOS 2.0+, 16=AmigaOS 1.3 |
-| WAIT       | USR(20),MASK[,TIMEOUT] | Set Task to sleep, waiting for a signal in the mask to wake it up |
+| WAIT       | USR(20),MASK[,T]      | Set Task to sleep, waiting for a signal in the mask to wake it up |
 | SIGNAL     | USR(21),TASK,SIG_SET  | Signals a Waiting Task                    |
 | SLEEP      | USR(22),JIFFIES       | Sleeps current task for x Jiffies         |
-| WAITM      | USR(23)ADDR,AND[,EOR[,TIMEOUT]] | Multitasking-friendly WAIT: sleep until memory matches |
-| NQ         | USR(30)STR,TASK[,TIMEOUT] | eNQueue a message on TASK's queue         |
-| DQ         | USR(31)[,TIMEOUT]     | DeQueue the next message from own queue   |
+| WAITM      | USR(23)ADDR,AND[,EOR[,T]] | Multitasking-friendly WAIT: sleep until memory matches |
+| NQ         | USR(30)STR,TASK[,T]   | eNQueue a message on TASK's queue         |
+| DQ         | USR(31)[,T]           | DeQueue the next message from own queue   |
 
 ### Renumbered in v1.0
 v1.0 renumbered the USR functions into the groups above, so programs written for v0.9 need their USR numbers changed:
@@ -180,7 +180,27 @@ q=usr(14),t:rem get task t's quantum
 o=usr(14),t,1:rem switch every jiffy, like FreeRTOS
 ```
 
-### USR(20),MASK - Wait
+### Timeouts
+USR(20), USR(23), USR(30) and USR(31) take an optional timeout T, in jiffies (1/60th of a second), as their last parameter:
+
+* No T, or T = 65535: wait for ever, as without a timeout.
+* T = 1-65534: give up after T jiffies.
+* T = 0: don't wait. The call checks, yields once to the other tasks, checks again, and then gives up.
+
+When the time runs out, the call checks once more before it gives up, so a signal, match or message that arrives just then still counts. A timeout covers the whole call: if USR(30) or USR(31) wakes up and has to wait again, the time keeps running. T over 65535, or negative, gives ?ILLEGAL QUANTITY ERROR.
+
+| Call | Returns on a timeout |
+| ---- | -------------------- |
+| USR(20),MASK,T | 0 |
+| USR(23)ADDR,AND,EOR,T | 0 |
+| USR(30)STR,TASK,T | -1, the message not sent |
+| USR(31),T | "", the same as an empty message |
+
+Because the timeout is read as ",T" after the call, put a USR call that takes one at the end of a PRINT list, or in its own assignment: `print usr(31),x` reads x as the timeout.
+
+Machine code sets a timeout by calling TIMEOUT (`$C030`, X = jiffies lo, Y = jiffies hi) just before WAIT, WAIT_MEMORY, ENQUEUE or DEQUEUE. They return 0 (WAIT, and Y from WAIT_MEMORY) or carry set (ENQUEUE, DEQUEUE) on a timeout.
+
+### USR(20),MASK[,T] - Wait
 This function will cause the current task to suspend waiting for
 one or more signals.  When one or more of the specified signals
 occurs, the task will return to the ready state, and those signals
@@ -196,8 +216,14 @@ The task resumes execution when any of the specified signals are sent to it by a
 This function is considered "low level".  Its main purpose is to
 support multiple higher level functions like Sleep and WaitMem.
 
-Parameters: MASK  
-Returns: bit-mask of signals that awoke the task
+Parameters: MASK, and optionally a timeout T (see Timeouts)  
+Returns: bit-mask of signals that awoke the task, or 0 if T ran out first
+
+Example:
+```
+s=usr(20),3,120:rem wait up to 2 seconds for signal 1 or 2
+if s=0 then print"no signal"
+```
 
 ### USR(21),TASK,SIG_SET - Signal
 This function signals a task with the given signals.  If the task
@@ -225,21 +251,29 @@ Returns: The task's signal set after the signal is posted.
 
 ### USR(22),JIFFIES - Sleep
 Puts the running task to sleep for so many JIFFIES (1/60th of a second), 60 JIFFIES for 1 second.
+0 just yields to the other tasks. 65535 sleeps for ever: the task stays asleep until another task ends it with USR(3).
 
 Parameters:  
     JIFFIES - 0-65535 JIFFIES  
-Returns:  bit-mask of signals that awoke the task
+Returns:  64 (the timer signal), or 0 for a yield
 
-### USR(23)ADDR,AND[,EOR] - WAIT MEMORY
-This function works identically to the WAIT command, but does so in a multitasking-friendly way. The task will sleep until the address matches the given AND and EOR bits.
+### USR(23)ADDR,AND[,EOR[,T]] - WAIT MEMORY
+This function works identically to the WAIT command, but does so in a multitasking-friendly way. The task will sleep until the address matches the given AND and EOR bits: until (PEEK(ADDR) EOR EOR) AND AND is not 0.
 
 Parameters:  
     ADDR  
     AND  
-    EOR  
-Returns: Bitmask of the result
+    EOR - optional, 0 if not given. Needed when a timeout is given  
+    T - optional timeout (see Timeouts)  
+Returns: (PEEK(ADDR) EOR EOR) AND AND, which is never 0; or 0 if T ran out first
 
-### USR(30)STR,TASK - Send STR as a message to TASK's queue
+Example:
+```
+d=usr(23)56320,16,16,300:rem fire on joystick 2, or 5 seconds
+if d=0 then print"too slow"
+```
+
+### USR(30)STR,TASK[,T] - Send STR as a message to TASK's queue
 
 Each task has its own 16-byte queue of messages. Any task can send to any task's queue, its own included; only the task itself can read it, with USR(31).
 A message is 0-15 bytes. In the queue it takes one length byte plus its bytes, so one 15-byte message, two 7-byte messages or sixteen empty ones fill a queue.
@@ -247,11 +281,12 @@ A message is 0-15 bytes. In the queue it takes one length byte plus its bytes, s
 Parameters:  
     STR - The message, 0-15 bytes. Longer gives ?ILLEGAL QUANTITY ERROR  
     TASK - Task whose queue gets the message. It is sent the queue signal (16)  
+    T - optional timeout (see Timeouts)  
 Returns: LEN(STR), or -1 if the message was not sent.
 
 A message is sent whole or not at all, so messages from different tasks never mix.
 If the queue doesn't have room, USR(30) waits until TASK has read enough.
-It returns -1 without sending if TASK is the running task and its own queue lacks room (nobody else could empty it), or if TASK ends while it waits.
+It returns -1 without sending if TASK is the running task and its own queue lacks room (nobody else could empty it), if TASK ends while it waits, or if T runs out first.
 An empty string sends an empty message: use it to wake a task waiting in USR(31).
 If TASK is waiting in USR(31), it runs straight away if its priority allows.
 
@@ -263,12 +298,12 @@ b=usr(30)b$,0
 ```
 a will have 5, and b will have 6
 
-### USR(31) - Receive the next message from the task's own queue
+### USR(31)[,T] - Receive the next message from the task's own queue
 
-Parameters: <None>  
-Returns: the message as a string ("" for an empty message).
+Parameters: optionally a timeout T (see Timeouts)  
+Returns: the message as a string ("" for an empty message, or if T ran out first).
 
-Waits until the running task's queue holds a message, then returns it. Each call returns exactly one message, as it was sent.
+Waits until the running task's queue holds a message, then returns it. With T = 0 it doesn't wait: `a$=usr(31),0` returns "" if the queue is empty. Programs that need to tell a timeout from an empty message don't send empty messages. Each call returns exactly one message, as it was sent.
 A new task starts with an empty queue.
 The queue signal (16) only means "the queue changed": it is not kept set while messages are waiting, so check with USR(31), not USR(20),16.
 
@@ -327,7 +362,6 @@ Task 0 forks first, then sets the new task's priority and co-op. A new task star
 ## Planned features
 
 ### Features planned for 1st release v1.0:
-* Add optional Timeout parameters - WAITM EOR parameter will now be required
 * Join (Wait for a task to end)
 * Standardize Assembly-Language API (Jump Table)
 * Create Assembly-language demos to demonstrate Assembly/BASIC multitasking interopability

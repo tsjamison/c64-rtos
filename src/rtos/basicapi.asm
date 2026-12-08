@@ -71,10 +71,10 @@ USRTBL
                 .word USR_NONE-1        ; USR(18)
                 .word USR_NONE-1        ; USR(19)
 ; Signals and waiting
-                .word USR_WAIT-1        ; USR(20),MASK
+                .word USR_WAIT-1        ; USR(20),MASK[,T]
                 .word USR_SIGNAL-1      ; USR(21),TASK,SIG_SET
                 .word USR_SLEEP-1       ; USR(22),JIFFIES
-                .word USR_WAITM-1       ; USR(23)ADDR,AND[,EOR]
+                .word USR_WAITM-1       ; USR(23)ADDR,AND[,EOR[,T]]
                 .word USR_NONE-1        ; USR(24)
                 .word USR_NONE-1        ; USR(25)
                 .word USR_NONE-1        ; USR(26)
@@ -82,8 +82,8 @@ USRTBL
                 .word USR_NONE-1        ; USR(28)
                 .word USR_NONE-1        ; USR(29)
 ; Messages
-                .word USR_NQ-1          ; USR(30)STR,TASK
-                .word USR_DQ-1          ; USR(31)
+                .word USR_NQ-1          ; USR(30)STR,TASK[,T]
+                .word USR_DQ-1          ; USR(31)[,T]
 USRTBL_END
 
 ;------------------------------------------------------------------------
@@ -259,15 +259,41 @@ USR_SETCOOP     JSR GETTASK
 _get            JMP SNGFLT
 
 ;------------------------------------------------------------------------
-; USR(20),MASK - wait for any signal in MASK. Always passes through the
-;       scheduler, so it is a yield point even if a signal is already
-;       there. Returns the signals in MASK that woke the task.
+; GET_TIMEOUT - read an optional ",T" (0-65535 jiffies) at the end of a
+;       USR call and set it with TIMEOUT for the call's wait. Without
+;       ",T", or with 65535, the wait has no timeout.
+; Uses: A X Y POKER (through GETADR)
+; Errors: ?ILLEGAL QUANTITY ERROR if T is not 0-65535
+;------------------------------------------------------------------------
+GET_TIMEOUT     LDX #$FF                ; no ",T": $FFFF, for ever
+                LDY #$FF
+                JSR CHRGOT
+                CMP #','
+                BNE +
+                JSR CHKCOM
+                JSR FRMEVL
+                JSR GETADR              ; Y = lo, A = hi
+                PHA
+                TYA
+                TAX                     ; X = lo
+                PLA
+                TAY                     ; Y = hi
++               JMP TIMEOUT
+
+;------------------------------------------------------------------------
+; USR(20),MASK[,T] - wait for any signal in MASK, for at most T jiffies.
+;       Always passes through the scheduler, so it is a yield point
+;       even if a signal is already there. Returns the signals in MASK
+;       that woke the task, or 0 if T ran out first.
 ;       Signals: $80 free, $40 timer, $20 memory, $10 queue,
 ;       $01, $02, $04 and $08 for applications.
 ; Switches tasks: yes
 ;------------------------------------------------------------------------
 USR_WAIT        JSR COMBYT
                 TXA
+                PHA                     ; the mask
+                JSR GET_TIMEOUT
+                PLA
                 JSR WAIT
                 TAY
                 JMP SNGFLT
@@ -291,8 +317,9 @@ USR_SIGNAL      JSR GETTASK
                 JMP SNGFLT
 
 ;------------------------------------------------------------------------
-; USR(22),JIFFIES - sleep for 0-65535 jiffies. Returns the signals that
-;       woke the task.
+; USR(22),JIFFIES - sleep for 0-65534 jiffies; 0 yields, and 65535
+;       sleeps for ever (only USR(3) ends the task). Returns 64 (the
+;       timer signal), or 0 for a yield.
 ; Switches tasks: yes
 ;------------------------------------------------------------------------
 USR_SLEEP       JSR CHKCOM
@@ -303,17 +330,19 @@ USR_SLEEP       JSR CHKCOM
                 JMP SNGFLT
 
 ;------------------------------------------------------------------------
-; USR(23)ADDR,AND[,EOR] - wait until (PEEK(ADDR) EOR EOR) AND AND is
-;       non-zero. Returns that value. Duplicates WAIT_MEMORY.
+; USR(23)ADDR,AND[,EOR[,T]] - wait until (PEEK(ADDR) EOR EOR) AND AND
+;       is non-zero, for at most T jiffies. Returns that value, or 0 if
+;       T ran out first.
 ; Switches tasks: yes
 ;------------------------------------------------------------------------
 USR_WAITM       JSR GETNUM              ; POKER = address, X = AND mask
-                LDY TID
-                TXA
-                STA ANDMSK0,Y
+                LDY TID                 ; straight into the task's tables:
+                TXA                     ; GET_TIMEOUT changes POKER, and
+                STA ANDMSK0,Y           ; LET keeps its variable in $49/$4A
                 LDX #$00                ; EOR mask defaults to 0
                 JSR CHRGOT
-                BEQ +
+                CMP #','
+                BNE +
                 JSR COMBYT              ; X = EOR mask
 +               LDY TID
                 TXA
@@ -325,20 +354,19 @@ USR_WAITM       JSR GETNUM              ; POKER = address, X = AND mask
                 STA POKER0+0,Y
                 LDA POKER+1
                 STA POKER0+1,Y
-                LDA #WAITM_SIGNAL
-                JSR WAIT
-
-                LDX TID
-                LDY WAITM0,X
+                JSR GET_TIMEOUT
+                JSR WAITM_SET           ; Y = the value, or 0
                 JMP SNGFLT
 
 ;------------------------------------------------------------------------
-; USR(30)STR,TASK - send STR to TASK's queue as one message. Any task
-;       can send to any task. Waits until the queue has room for it.
+; USR(30)STR,TASK[,T] - send STR to TASK's queue as one message. Any
+;       task can send to any task. Waits until the queue has room for
+;       it, for at most T jiffies.
 ;       TASK gets QUEUE_SIGNAL, and runs at once if it was waiting and
 ;       its priority allows. STR "" sends an empty message.
 ;       Returns LEN(STR), or -1 if it was not sent: TASK is the running
-;       task and its own queue lacks room, or TASK ended while we waited.
+;       task and its own queue lacks room, TASK ended while we waited,
+;       or T ran out first.
 ; Errors: ?ILLEGAL QUANTITY ERROR if LEN(STR) is over 15
 ; Switches tasks: yes, while the queue lacks room, or when TASK was
 ;       waiting
@@ -357,6 +385,11 @@ USR_NQ          JSR FRMEVL
                 PHA
 
                 JSR GETTASK             ; X = task whose queue gets STR
+                TXA
+                PHA
+                JSR GET_TIMEOUT
+                PLA
+                TAX
 
                 PLA
                 STA INDEX1+0
@@ -372,21 +405,25 @@ USR_NQ          JSR FRMEVL
 +               JMP GIVAYF              ; A/Y = length, or -1
 
 ;------------------------------------------------------------------------
-; USR(31) - receive the next message from the running task's own
-;       queue as a string, waiting until there is one. An empty
-;       message returns "". (With timeouts, a timeout will return ""
-;       too.)
+; USR(31)[,T] - receive the next message from the running task's own
+;       queue as a string, waiting at most T jiffies for one. An empty
+;       message returns "", and so does T running out.
 ; Switches tasks: yes, while the queue is empty, and when a writer was
 ;       waiting for room
 ;------------------------------------------------------------------------
-USR_DQ          JSR DQ_WAIT             ; A = message length
-                JSR STRSPA              ; string of exactly that length
+USR_DQ          JSR GET_TIMEOUT
+                JSR DQ_WAIT             ; A = message length
+                BCC +
+                LDA #$00                ; timed out: ""
+                JSR STRSPA
+                JMP _put
++               JSR STRSPA              ; string of exactly that length
                 LDA DSCTMP+1            ; only we read our queue, so the
                 STA INDEX1+0            ; message is still the next one
                 LDA DSCTMP+2
                 STA INDEX1+1
                 JSR DQ_COPY
-                ; Drop USR()'s own return address from the stack: it
+_put            ; Drop USR()'s own return address from the stack: it
                 ; checks for a numeric result (?TYPE MISMATCH ERROR)
                 PLA
                 PLA

@@ -1,6 +1,7 @@
 1 rem rtos test 12: quantum, usr(14)
 2 rem ml busy tasks a and b (test12.asm) count
 3 rem each time they take over from the other
+5 if peek(56)>158 then poke 55,0:poke 56,158:clr
 10 if z=0 then z=1:load"rtos",8,1
 15 if z=1 then z=2:load"test12ml",8,1
 20 sys 49152
@@ -13,9 +14,9 @@
 130 b=usr(14),c:n$="fork inherits the quantum":ok=b=2:gosub 9000
 140 q=usr(3),c:q=usr(14),0,4
 200 rem two busy ml tasks, equal priority, own co-ops
-210 sys 52736:a=peek(mb+16):q=usr(13),a,a
+210 sys 40448:a=peek(mb+16):q=usr(13),a,a
 215 x=usr(14),a:n$="add task inherits the quantum":ok=x=4:gosub 9000
-220 sys 52752:b=peek(mb+17):q=usr(13),b,b
+220 sys 40464:b=peek(mb+17):q=usr(13),b,b
 230 p=usr(12),0,1:rem main above them, so it wakes on time
 300 qt=1:gosub 1000:s1=sw:n$="quantum 1:"+str$(sw)+" switches in 2s"
 310 ok=sw>=80:gosub 9000
@@ -67,6 +68,6 @@
 9710 h=peek(56331):m=peek(56330):s1=peek(56329):t1=peek(56328)
 9720 tt=(int(m/16)*10+(m and 15))*600+(int(s1/16)*10+(s1 and 15))*10
 9730 tt=tt+(t1 and 15):return
-9900 rem init. mb = mailbox at $cf00, shared by all tasks
-9910 mt=usr(6):mb=52992:ps=0:fl=0:kp=0
+9900 rem init. mb = mailbox at $9f00, shared by all tasks
+9910 mt=usr(6):mb=40704:ps=0:fl=0:kp=0
 9920 for i=0 to 63:poke mb+i,255:next:return

@@ -2,6 +2,7 @@
 2 rem one issue that can't be checked safely
 3 rem by a test. most hang or crash the c64
 4 rem while the issue is open: reset after.
+5 if peek(56)>158 then poke 55,0:poke 56,158:clr
 10 if z=0 then z=1:load"rtos",8,1
 20 sys 49152
 30 gosub 9900:print
@@ -13,7 +14,8 @@
 90 print" 5 idle border stripes"
 92 print" 6 usr(30) with a 16-byte string"
 93 print" 7 usr(7): a free usr number"
-95 input"which";k:print:on k goto 1000,2000,3000,4000,5000,6000,7000:end
+94 print" 8 usr(4),usr(1): join yourself"
+95 input"which";k:print:on k goto 1000,2000,3000,4000,5000,6000,7000,8000:end
 1000 print"forking until the slots run out."
 1010 print"dead keyboard after the error"
 1020 print"= still open."
@@ -37,6 +39,8 @@
 6010 q=usr(30)"abcdefghijklmnop",0:print"no error: check failed":end
 7000 print"expect ?illegal quantity error."
 7010 q=usr(7):print"no error: check failed":end
+8000 print"expect ?illegal quantity error."
+8010 q=usr(4),usr(1):print"no error: check failed":end
 8999 rem ---- shared test harness ----
 9000 if ok then ps=ps+1:print"pass ";n$:return
 9010 fl=fl+1:print"{rvon}fail{rvof} ";n$:return
@@ -74,6 +78,6 @@
 9710 h=peek(56331):m=peek(56330):s1=peek(56329):t1=peek(56328)
 9720 tt=(int(m/16)*10+(m and 15))*600+(int(s1/16)*10+(s1 and 15))*10
 9730 tt=tt+(t1 and 15):return
-9900 rem init. mb = mailbox at $cf00, shared by all tasks
-9910 mt=usr(6):mb=52992:ps=0:fl=0:kp=0
+9900 rem init. mb = mailbox at $9f00, shared by all tasks
+9910 mt=usr(6):mb=40704:ps=0:fl=0:kp=0
 9920 for i=0 to 63:poke mb+i,255:next:return

@@ -53,7 +53,7 @@ USRTBL
                 .word USR_GETTID-1      ; USR(1)
                 .word USR_FORK-1        ; USR(2)
                 .word USR_REMTASK-1     ; USR(3)[,TASK]
-                .word USR_NONE-1        ; USR(4)  (JOIN, planned)
+                .word USR_JOIN-1        ; USR(4),TASK[,T]
                 .word USR_STATE-1       ; USR(5),TASK
                 .word USR_MAXTASKS-1    ; USR(6)
                 .word USR_NONE-1        ; USR(7)
@@ -285,7 +285,7 @@ GET_TIMEOUT     LDX #$FF                ; no ",T": $FFFF, for ever
 ;       Always passes through the scheduler, so it is a yield point
 ;       even if a signal is already there. Returns the signals in MASK
 ;       that woke the task, or 0 if T ran out first.
-;       Signals: $80 free, $40 timer, $20 memory, $10 queue,
+;       Signals: $80 join, $40 timer, $20 memory, $10 queue,
 ;       $01, $02, $04 and $08 for applications.
 ; Switches tasks: yes
 ;------------------------------------------------------------------------
@@ -434,12 +434,60 @@ _put            ; Drop USR()'s own return address from the stack: it
 ;       Returns 0 (when it returns at all).
 ; Switches tasks: yes
 ;------------------------------------------------------------------------
-USR_REMTASK     LDX TID
+USR_REMTASK     LDA TID
+                PHA                     ; task: the running one by default
+                LDA #$00
+                PHA                     ; exit code: 0 by default
                 JSR CHRGOT
-                BEQ +                   ; no ",TASK": end ourselves
-                JSR GETTASK
-+               TXA
-                TAY
+                CMP #','
+                BNE _end                ; no ",TASK": end ourselves
+                JSR GETTASK             ; X = task
+                PLA
+                PLA
+                TXA
+                PHA
+                LDA #$00
+                PHA
+                JSR CHRGOT
+                CMP #','
+                BNE _end
+                JSR COMBYT              ; X = exit code
+                PLA
+                TXA
+                PHA
+_end            PLA
+                TAX                     ; X = exit code
+                PLA
+                TAY                     ; Y = task
+                TXA
                 JSR END_TASK
                 LDY #$00
                 JMP SNGFLT
+
+;------------------------------------------------------------------------
+; USR(4),TASK[,T] - wait until TASK ends, at most T jiffies, and return
+;       its exit code (0-255). If TASK's slot is already unused, returns
+;       at once without yielding: the code the slot kept, or -1 if it
+;       kept none (it never held a task, or was reused). Returns -2 if
+;       T ran out while TASK still ran.
+; Errors: ?ILLEGAL QUANTITY ERROR if TASK is the running task (it would
+;       wait for ever) or not a task ID
+; Switches tasks: yes, while TASK runs
+;------------------------------------------------------------------------
+USR_JOIN        JSR GETTASK             ; X = task
+                CPX TID
+                BNE +
+                JMP FCERR               ; joining ourselves
++               TXA
+                PHA
+                JSR GET_TIMEOUT
+                PLA
+                TAY
+                JSR JOIN
+                BCC +
+                LDA #$FF                ; timed out: -2
+                LDY #$FE
+                JMP GIVAYF
++               TAY                     ; Y = code
+                TXA                     ; A = 0, or $FF for -1
+                JMP GIVAYF

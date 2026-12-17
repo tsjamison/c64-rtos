@@ -1,7 +1,7 @@
 1 rem rtos test 15: printing a temporary string across switches
 2 rem print frees a$+b$, then sends it through the kernal, where
 3 rem a task switch can happen: str_margin must keep its bytes
-5 if peek(52991)<>42 then poke 52991,42:poke 56,peek(50)+12:clr
+5 if peek(40703)<>42 then poke 40703,42:poke 56,peek(50)+12:clr
 10 if z=0 then z=1:load"rtos",8,1
 20 sys 49152
 30 gosub 9900
@@ -64,6 +64,6 @@
 9710 h=peek(56331):m=peek(56330):s1=peek(56329):t1=peek(56328)
 9720 tt=(int(m/16)*10+(m and 15))*600+(int(s1/16)*10+(s1 and 15))*10
 9730 tt=tt+(t1 and 15):return
-9900 rem init. mb = mailbox at $cf00, shared by all tasks
-9910 mt=usr(6):mb=52992:ps=0:fl=0:kp=0
+9900 rem init. mb = mailbox at $9f00, shared by all tasks
+9910 mt=usr(6):mb=40704:ps=0:fl=0:kp=0
 9920 for i=0 to 63:poke mb+i,255:next:return

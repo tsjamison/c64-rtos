@@ -6,21 +6,21 @@
 ; pass takes about a jiffy.
 ;========================================================================
                 .include "../rtos/jumptable.inc"
-MB              = $CF00
+MB              = $9F00
 LAST            = MB+10                 ; the task that ran last (1 or 2)
 COUNT_A         = MB+11                 ; takeovers by task A
 COUNT_B         = MB+12                 ; takeovers by task B
 
-; SYS 52736: start task A, its ID in MB+16
-                * = $CE00
+; SYS 40448: start task A, its ID in MB+16
+                * = $9E00
 add_a           LDA #<busy_a
                 LDY #>busy_a
                 JSR RTOS_ADDTASK
                 STY MB+16
                 RTS
 
-; SYS 52752: start task B, its ID in MB+17
-                * = $CE10
+; SYS 40464: start task B, its ID in MB+17
+                * = $9E10
 add_b           LDA #<busy_b
                 LDY #>busy_b
                 JSR RTOS_ADDTASK

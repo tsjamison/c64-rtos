@@ -18,7 +18,8 @@ The following RTOS BASIC functions are implemented. They are grouped in tens: 0-
 | VERSION    | USR(0)                | API version: 100 for 1.0 |
 | GET_TID    | USR(1)                | Returns Task ID of currently running Task |
 | FORK       | USR(2)                | Creates a new Task based off of current Task with a copy of BASIC RAM [fork()](https://en.wikipedia.org/wiki/Fork_(system_call)) |
-| REMTASK    | USR(3)[,TASK]         | End Task                                         |
+| REMTASK    | USR(3)[,TASK[,CODE]]  | End Task, with an exit code                      |
+| JOIN       | USR(4),TASK[,T]       | Wait for a task to end; returns its exit code    |
 | STATE      | USR(5),TASK           | Returns Task State of TASK                |
 | MAXTASKS   | USR(6)                | Maximum number of tasks                   |
 | FORBID     | USR(10)               | forbid task rescheduling until a matching PERMIT |
@@ -83,12 +84,43 @@ The original copy usr(2) returns the newly allocated ID. The newly created copy 
 
 The new task starts with the parent's priority and co-op, and with no pending signals, sleep timer or wait. Because it shares the parent's co-op, it can't run until the parent waits or yields, or until it is moved to another co-op with USR(13).
 
-### USR(3)[,TASK] - END TASK
+### USR(3)[,TASK[,CODE]] - END TASK
 Ends the task specified by the optional parameter, or ends the task of the caller
-if the task ID is not provided.
+if the task ID is not provided. CODE is its exit code, which USR(4) returns.
+Ending a task slot that is already unused does nothing.
 
-Parameters: Task ID (Optional)  
+Parameters:  
+    TASK - Task ID (Optional)  
+    CODE - exit code 0-255 (Optional, 0 if not given)  
 Returns: 0
+
+Example:
+```
+q=usr(3),usr(1),5:rem end this task with exit code 5
+```
+
+A BASIC task ends only through USR(3). One that runs off the end of its program, or reaches END, stops at READY but stays a task (and its cursor keeps flashing), so nothing that joins it sees it end. A machine-language task started with ADD_TASK ends with RTS, and the accumulator at that RTS is its exit code.
+
+### USR(4),TASK[,T] - JOIN
+Waits until TASK ends, and returns its exit code. T is an optional timeout (see Timeouts).
+
+Parameters:  
+    TASK - Task ID. The running task's own ID gives ?ILLEGAL QUANTITY ERROR: it would wait for ever  
+    T - optional timeout  
+Returns:  
+    0-255 - TASK's exit code  
+    -1 - the slot is unused and keeps no exit code: it never held a task, or a new task has used it since  
+    -2 - T ran out while TASK was still running
+
+If TASK has already ended, USR(4) returns its exit code at once, without yielding. The slot keeps the code until FORK or ADD_TASK uses it again, so several tasks can join the same task, and a task can be joined after it ended. Once the slot is reused, USR(4) on it waits for the new task: join a task you started, and only once.
+
+Example:
+```
+10 t=usr(2):if t=255 then 100
+20 r=usr(4),t:print"task";t;"ended with";r:end
+100 rem ... the task's work ...
+110 q=usr(3),usr(1),42
+```
 
 ### USR(5),TASK - Return task state of given TASK
 
@@ -181,7 +213,7 @@ o=usr(14),t,1:rem switch every jiffy, like FreeRTOS
 ```
 
 ### Timeouts
-USR(20), USR(23), USR(30) and USR(31) take an optional timeout T, in jiffies (1/60th of a second), as their last parameter:
+USR(4), USR(20), USR(23), USR(30) and USR(31) take an optional timeout T, in jiffies (1/60th of a second), as their last parameter:
 
 * No T, or T = 65535: wait for ever, as without a timeout.
 * T = 1-65534: give up after T jiffies.
@@ -195,10 +227,11 @@ When the time runs out, the call checks once more before it gives up, so a signa
 | USR(23)ADDR,AND,EOR,T | 0 |
 | USR(30)STR,TASK,T | -1, the message not sent |
 | USR(31),T | "", the same as an empty message |
+| USR(4),TASK,T | -2 |
 
 Because the timeout is read as ",T" after the call, put a USR call that takes one at the end of a PRINT list, or in its own assignment: `print usr(31),x` reads x as the timeout.
 
-Machine code sets a timeout by calling TIMEOUT (`$C030`, X = jiffies lo, Y = jiffies hi) just before WAIT, WAIT_MEMORY, ENQUEUE or DEQUEUE. They return 0 (WAIT, and Y from WAIT_MEMORY) or carry set (ENQUEUE, DEQUEUE) on a timeout.
+Machine code sets a timeout by calling TIMEOUT (`$C030`, X = jiffies lo, Y = jiffies hi) just before WAIT, WAIT_MEMORY, ENQUEUE, DEQUEUE or JOIN (`$C033`, Y = task). They return 0 (WAIT, and Y from WAIT_MEMORY) or carry set (ENQUEUE, DEQUEUE, JOIN) on a timeout.
 
 ### USR(20),MASK[,T] - Wait
 This function will cause the current task to suspend waiting for
@@ -237,11 +270,11 @@ This function is considered "low level".  Its main purpose is to
 support multiple higher level functions like Sleep and WaitMem.
 7654 3210
 
+JOIN_SIGNAL  = $80  (1 << 7)
 TIMER_SIGNAL = $40  (1 << 6)
 WAITM_SIGNAL = $20  (1 << 5)
 QUEUE_SIGNAL = $10  (1 << 4)
 
-Signal $80 (1 << 7) is reserved for future use by RTOS
 The 4 signals in the lower nibble are available for application use.
 
 Parameters:  
@@ -362,7 +395,6 @@ Task 0 forks first, then sets the new task's priority and co-op. A new task star
 ## Planned features
 
 ### Features planned for 1st release v1.0:
-* Join (Wait for a task to end)
 * Standardize Assembly-Language API (Jump Table)
 * Create Assembly-language demos to demonstrate Assembly/BASIC multitasking interopability
 

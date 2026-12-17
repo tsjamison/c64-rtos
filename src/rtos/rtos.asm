@@ -57,8 +57,8 @@ TS_REMOVED      = 6             ; defined but not used yet
 TS_COOPTED      = 7             ; not stored: GET_STATE works these two out
 TS_PREEMPT      = 8             ; from COOP_OWNER for USR(5)
 
-; Signal masks. $80 is free; $01, $02, $04 and $08 are for
-; applications.
+; Signal masks. $01, $02, $04 and $08 are for applications.
+JOIN_SIGNAL     = $80
 TIMER_SIGNAL    = $40
 WAITM_SIGNAL    = $20
 QUEUE_SIGNAL    = $10
@@ -120,6 +120,8 @@ NO_TASK         = $FF           ; NTID value when the scheduler found no task
                 JMP SIGNAL_IRQ
                 .cerror * != RTOS_TIMEOUT, "jump table moved: RTOS_TIMEOUT"
                 JMP TIMEOUT
+                .cerror * != RTOS_JOIN, "jump table moved: RTOS_JOIN"
+                JMP JOIN
 ; Planned:      ENQUEUE, DEQUEUE
 
 
@@ -206,6 +208,7 @@ _installed
                 STA FORBID0,Y
                 STA QHEAD0,Y
                 STA QLEN0,Y
+                STA EXITOK0,Y           ; no exit codes kept
                 DEY
                 BPL -
                 LDA #TS_RUN
@@ -214,8 +217,9 @@ _installed
                 STA QUANTUM0            ; to start with
                 STA ELAPSED
                 LDX #MXTASKS-1          ; no task is writing to a queue
-                LDA #NO_TASK
+                LDA #NO_TASK            ; or joining another
 -               STA NQ_TO0,X
+                STA JOIN0,X
                 DEX
                 BPL -
 
@@ -483,6 +487,10 @@ PENDING         .byte ?         ; non-zero: INT put off a switch until the
 QHEAD0          .fill MXTASKS   ; queue: offset of the next byte to read, 0-15
 QLEN0           .fill MXTASKS   ; queue: bytes waiting, 0-16
 NQ_TO0          .fill MXTASKS   ; ENQUEUE: queue being written to, NO_TASK = none
+JOIN0           .fill MXTASKS   ; JOIN: task being joined, NO_TASK = none
+JCODE0          .fill MXTASKS   ; JOIN: exit code END_TASK hands the joiner
+EXIT0           .fill MXTASKS   ; exit code an ended task's slot keeps
+EXITOK0         .fill MXTASKS   ; non-zero: EXIT0 holds one (cleared on reuse)
 NQ_LEN0         .fill MXTASKS   ; ENQUEUE: message length
 NQ_ADRL0        .fill MXTASKS   ; ENQUEUE: address of the message, lo
 NQ_ADRH0        .fill MXTASKS   ;   and hi

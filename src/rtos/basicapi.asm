@@ -467,9 +467,8 @@ _end            PLA
 ;------------------------------------------------------------------------
 ; USR(4),TASK[,T] - wait until TASK ends, at most T jiffies, and return
 ;       its exit code (0-255). If TASK's slot is already unused, returns
-;       at once without yielding: the code the slot kept, or -1 if it
-;       kept none (it never held a task, or was reused). Returns -2 if
-;       T ran out while TASK still ran.
+;       at once without yielding: the code the slot kept, 0 if it never
+;       held a task. Returns -1 if T ran out while TASK still ran.
 ; Errors: ?ILLEGAL QUANTITY ERROR if TASK is the running task (it would
 ;       wait for ever) or not a task ID
 ; Switches tasks: yes, while TASK runs
@@ -485,9 +484,8 @@ USR_JOIN        JSR GETTASK             ; X = task
                 TAY
                 JSR JOIN
                 BCC +
-                LDA #$FF                ; timed out: -2
-                LDY #$FE
+                LDA #$FF                ; timed out: -1
+                LDY #$FF
                 JMP GIVAYF
 +               TAY                     ; Y = code
-                TXA                     ; A = 0, or $FF for -1
-                JMP GIVAYF
+                JMP SNGFLT

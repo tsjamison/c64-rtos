@@ -208,7 +208,7 @@ _installed
                 STA FORBID0,Y
                 STA QHEAD0,Y
                 STA QLEN0,Y
-                STA EXITOK0,Y           ; no exit codes kept
+                STA EXIT0,Y             ; never-used slots: exit code 0
                 DEY
                 BPL -
                 LDA #TS_RUN
@@ -489,8 +489,7 @@ QLEN0           .fill MXTASKS   ; queue: bytes waiting, 0-16
 NQ_TO0          .fill MXTASKS   ; ENQUEUE: queue being written to, NO_TASK = none
 JOIN0           .fill MXTASKS   ; JOIN: task being joined, NO_TASK = none
 JCODE0          .fill MXTASKS   ; JOIN: exit code END_TASK hands the joiner
-EXIT0           .fill MXTASKS   ; exit code an ended task's slot keeps
-EXITOK0         .fill MXTASKS   ; non-zero: EXIT0 holds one (cleared on reuse)
+EXIT0           .fill MXTASKS   ; exit code an ended task's slot keeps (0 if none)
 NQ_LEN0         .fill MXTASKS   ; ENQUEUE: message length
 NQ_ADRL0        .fill MXTASKS   ; ENQUEUE: address of the message, lo
 NQ_ADRH0        .fill MXTASKS   ;   and hi

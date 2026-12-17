@@ -240,7 +240,6 @@ C, Y new_task(A lo, Y hi, X fork_flag)
 	wait0[X] = 0;
 	qhead0[X] = 0;
 	qlen0[X] = 0;
-	exitok0[X] = 0;			// no exit code kept for the slot
 	nq_to0[X] = NO_TASK;
 	join0[X] = NO_TASK;
 	pri0[X] = pri0[tid];
@@ -294,7 +293,6 @@ C end_task(A exit_code, Y task)
 		return C clear;
 	}
 	exit0[task] = exit_code;
-	exitok0[task] = 1;
 	join0[task] = NO_TASK;
 	coop_release();
 	task_state0[task] = TS_INVALID;
@@ -315,7 +313,7 @@ C end_task(A exit_code, Y task)
 	return C clear;
 }
 
-C, A, X join(task_id)
+C, A join(Y task_id)
 {
 	if ( (task_id >= MAX_TASKS)
 	  || (task_id == tid) ) {
@@ -329,15 +327,8 @@ C, A, X join(task_id)
 	if (task_state0[task_id] == 0) {
 		CLI;
 		timeout_end();
-		if (exitok0[task_id] != 0) {
-			A = exit0[task_id];
-			X = 0;
-			return C clear, A, X;
-		} else {
-			A = 0xFF;
-			X = 0xFF;
-			return C clear, A, X;
-		}
+		A = exit0[task_id];	// 0 if it never held a task
+		return C clear, A;
 	}
 	
 	join0[tid] = task_id;
@@ -365,6 +356,5 @@ C, A, X join(task_id)
 
 	timeout_end();
 	A = jcode0[tid];
-	X = 0;
-	return C clear, A, X;
+	return C clear, A;
 }

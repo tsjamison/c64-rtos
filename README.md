@@ -109,10 +109,9 @@ Parameters:
     T - optional timeout  
 Returns:  
     0-255 - TASK's exit code  
-    -1 - the slot is unused and keeps no exit code: it never held a task, or a new task has used it since  
-    -2 - T ran out while TASK was still running
+    -1 - T ran out while TASK was still running
 
-If TASK has already ended, USR(4) returns its exit code at once, without yielding. The slot keeps the code until FORK or ADD_TASK uses it again, so several tasks can join the same task, and a task can be joined after it ended. Once the slot is reused, USR(4) on it waits for the new task: join a task you started, and only once.
+If TASK has already ended, USR(4) returns its exit code at once, without yielding. A slot that has never held a task returns 0, like a task that ended with code 0. The slot keeps the code until FORK or ADD_TASK uses it again, so several tasks can join the same task, and a task can be joined after it ended. Once the slot is reused, USR(4) on it waits for the new task: join a task you started, and only once.
 
 Example:
 ```
@@ -227,7 +226,7 @@ When the time runs out, the call checks once more before it gives up, so a signa
 | USR(23)ADDR,AND,EOR,T | 0 |
 | USR(30)STR,TASK,T | -1, the message not sent |
 | USR(31),T | "", the same as an empty message |
-| USR(4),TASK,T | -2 |
+| USR(4),TASK,T | -1 |
 
 Because the timeout is read as ",T" after the call, put a USR call that takes one at the end of a PRINT list, or in its own assignment: `print usr(31),x` reads x as the timeout.
 

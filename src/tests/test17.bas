@@ -13,12 +13,12 @@
 130 n$="join waits, gets 42 after"+str$(d):ok=r=42 and d>=18:gosub 9000
 140 t0=ti:r=usr(4),tg:d=ti-t0
 150 n$="join an ended task: 42 at once":ok=r=42 and d<=2:gosub 9000
-160 r=usr(4),mt-1:n$="join a never-used slot: -1":ok=r=-1:gosub 9000
+160 r=usr(4),mt-1:n$="join a never-used slot: 0":ok=r=0:gosub 9000
 200 rem timeouts, and ending another task with a code
 210 gosub 9600:tg=nx:t=usr(2):gosub 9640:if t=255 then 5100
 220 t0=ti:r=usr(4),tg,30:d=ti-t0
-230 n$="join 30: -2 after"+str$(d):ok=r=-2 and d>=29 and d<=36:gosub 9000
-240 t0=ti:r=usr(4),tg,0:d=ti-t0:n$="join 0: -2 at once":ok=r=-2 and d<=3
+230 n$="join 30: -1 after"+str$(d):ok=r=-1 and d>=29 and d<=36:gosub 9000
+240 t0=ti:r=usr(4),tg,0:d=ti-t0:n$="join 0: -1 at once":ok=r=-1 and d<=3
 250 gosub 9000:q=usr(3),tg,7:r=usr(4),tg
 260 n$="usr(3),task,7: join gets 7":ok=r=7:gosub 9000
 300 rem no code given: 0
@@ -41,7 +41,7 @@
 550 t=usr(2):gosub 9640:if t=255 then 5100
 560 wa=mb+3:gosub 9400:n$="its joiner still gets 5"
 570 ok=peek(mb+3)=5:gosub 9000
-580 r=usr(4),tg,0:n$="join the reused slot: -2 (running)":ok=r=-2
+580 r=usr(4),tg,0:n$="join the reused slot: -1 (running)":ok=r=-1
 590 gosub 9000:q=usr(3),tg
 900 goto 9300
 5000 q=usr(22),20:q=usr(3),usr(1),42

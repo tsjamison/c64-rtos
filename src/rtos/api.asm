@@ -813,7 +813,6 @@ NEW_TASK        JSR FORBID
                 STA WAIT0,X
                 STA QHEAD0,X            ; and an empty queue
                 STA QLEN0,X
-                STA EXITOK0,X           ; no exit code kept for the slot
                 LDA #NO_TASK            ; not writing to a queue
                 STA NQ_TO0,X
                 STA JOIN0,X             ; or joining
@@ -922,8 +921,6 @@ END_TASK        CPY MAX_TASKS
                 RTS
 +               PLA
                 STA EXIT0,Y             ; keep the exit code for JOIN
-                LDA #1
-                STA EXITOK0,Y
                 LDA #NO_TASK            ; it stops joining
                 STA JOIN0,Y
                 JSR COOP_RELEASE        ; free its co-op so its other tasks can run
@@ -959,12 +956,11 @@ END_TASK        CPY MAX_TASKS
 ;------------------------------------------------------------------------
 ; JOIN - wait until a task ends, and get its exit code. If its slot is
 ;       already unused, return at once (no yield) with the code the
-;       slot kept, if any. Waits for JOIN_SIGNAL, at most as long as
-;       the timeout set by TIMEOUT just before.
+;       slot kept: 0 if it never held a task (INITIALIZE clears them).
+;       Waits for JOIN_SIGNAL, at most as long as the timeout set by
+;       TIMEOUT just before.
 ; In:   Y = task ID
-; Out:  C clear: the task has ended. A = exit code, X = 0; or A = X =
-;           $FF if the slot kept no code (it never held a task, or was
-;           reused)
+; Out:  C clear: the task has ended, A = exit code
 ;       C set: A = $FE, the timeout ran out first; or A = $FF, Y is
 ;           the caller or not a task ID (nothing waited)
 ; Uses: A X Y
@@ -990,14 +986,7 @@ _bad            JSR TIMEOUT_END
 
                 CLI                     ; already unused: no wait
                 JSR TIMEOUT_END
-                LDA EXITOK0,Y
-                BEQ _none
                 LDA EXIT0,Y
-                LDX #$00
-                CLC
-                RTS
-_none           LDA #$FF
-                TAX
                 CLC
                 RTS
 
@@ -1025,7 +1014,6 @@ _ended          PLA
                 JSR TIMEOUT_END
                 LDX TID
                 LDA JCODE0,X
-                LDX #$00
                 CLC
                 RTS
 

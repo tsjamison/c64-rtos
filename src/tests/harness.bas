@@ -35,6 +35,6 @@
 9710 h=peek(56331):m=peek(56330):s1=peek(56329):t1=peek(56328)
 9720 tt=(int(m/16)*10+(m and 15))*600+(int(s1/16)*10+(s1 and 15))*10
 9730 tt=tt+(t1 and 15):return
-9900 rem init. mb = mailbox at $cf00, shared by all tasks
-9910 mt=usr(6):mb=52992:ps=0:fl=0:kp=0
+9900 rem init. mb = mailbox at $9f00, shared by all tasks
+9910 mt=usr(6):mb=40704:ps=0:fl=0:kp=0
 9920 for i=0 to 63:poke mb+i,255:next:return

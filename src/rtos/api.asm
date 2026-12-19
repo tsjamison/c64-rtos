@@ -815,6 +815,7 @@ NEW_TASK        JSR FORBID
                 STA QLEN0,X
                 LDA #NO_TASK            ; not writing to a queue
                 STA NQ_TO0,X
+                STA JOIN0,X             ; or joining
                 LDY TID
                 LDA PRI0,Y
                 STA PRI0,X
@@ -891,13 +892,17 @@ GET_TID         LDY TID
 
 
 ;------------------------------------------------------------------------
-; END_TASK - end a task: free its co-op, mark its slot unused, and
-;       tell tasks waiting to send to its queue that it has ended.
+; END_TASK - end a task with an exit code: free its co-op, mark its
+;       slot unused, keep the code for JOIN, hand it to the tasks
+;       joining it, and tell tasks waiting to send to its queue that
+;       it has ended.
 ;       END_SELF ends the running task; an ADD_TASK task's final RTS
-;       goes there, which is the usual way for an ML task to end.
-; In:   Y = task ID (END_TASK only)
+;       goes there, which is the usual way for an ML task to end, and
+;       A at that RTS is its exit code.
+; In:   A = exit code, Y = task ID (END_TASK only)
 ; Out:  ending the running task: does not return
-;       ending another task: C clear
+;       ending another task, or a slot that is already unused (which
+;       changes nothing): C clear
 ;       C set: Y is not a task ID (nothing changed)
 ; Uses: A X Y
 ; Switches tasks: yes
@@ -907,14 +912,126 @@ END_TASK        CPY MAX_TASKS
                 BCC +
                 RTS                     ; C set: not a task ID
 +               SEI
+                PHA
+                LDA TASK_STATE0,Y
+                BNE +
+                PLA                     ; already unused: nothing to end
+                CLI
+                CLC
+                RTS
++               PLA
+                STA EXIT0,Y             ; keep the exit code for JOIN
+                LDA #NO_TASK            ; it stops joining
+                STA JOIN0,Y
                 JSR COOP_RELEASE        ; free its co-op so its other tasks can run
                 LDA #TS_INVALID
                 STA TASK_STATE0,Y
+
+; Hand the exit code to every task joining this one, and wake them.
+; Each joiner gets it in its own JCODE0, so FORK can reuse this slot
+; before the joiner runs.
+                LDX MAX_TASKS
+-               DEX
+                BMI +
                 TYA
+                CMP JOIN0,X
+                BNE -
+                LDA EXIT0,Y
+                STA JCODE0,X
+                LDA #NO_TASK
+                STA JOIN0,X
+                LDA #JOIN_SIGNAL
+                ORA SIGNAL0,X
+                STA SIGNAL0,X
+                BNE -                   ; always taken
+
++               TYA
                 TAX
                 JSR POST_WRITERS        ; writers to its queue give up
                 CLI
                 JSR UM_TS_PROC          ; never comes back if the task ended itself
                 CLC
                 RTS
+
+;------------------------------------------------------------------------
+; JOIN - wait until a task ends, and get its exit code. If its slot is
+;       already unused, return at once (no yield) with the code the
+;       slot kept: 0 if it never held a task (INITIALIZE clears them).
+;       Waits for JOIN_SIGNAL, at most as long as the timeout set by
+;       TIMEOUT just before.
+; In:   Y = task ID
+; Out:  C clear: the task has ended, A = exit code
+;       C set: A = $FE, the timeout ran out first; or A = $FF, Y is
+;           the caller or not a task ID (nothing waited)
+; Uses: A X Y
+; Switches tasks: yes, while the task runs
+; Note: ends with CLI. Ends the timeout (TIMEOUT_END).
+;------------------------------------------------------------------------
+JOIN            CPY MAX_TASKS
+                BCS _bad
+                CPY TID
+                BNE +                   ; joining ourselves: for ever
+_bad            JSR TIMEOUT_END
+                LDA #$FF
+                SEC
+                RTS
+
++               LDX TID
+                SEI                     ; END_TASK can't run in between
+                LDA SIGNAL0,X           ; no JOIN_SIGNAL left over
+                AND #$FF-JOIN_SIGNAL
+                STA SIGNAL0,X
+                LDA TASK_STATE0,Y
+                BNE _join
+
+                CLI                     ; already unused: no wait
+                JSR TIMEOUT_END
+                LDA EXIT0,Y
+                CLC
+                RTS
+
+_join           TYA
+                STA JOIN0,X             ; END_TASK clears it and posts
+                CLI                     ; JOIN_SIGNAL when the task ends
+                LDA #$00                ; on our stack: non-zero once the
+                PHA                     ; timeout has run out
+_loop           LDX TID
+                LDA JOIN0,X
+                CMP #NO_TASK
+                BEQ _ended
+                TSX
+                LDA STACK+1,X
+                BNE _time
+                LDA #JOIN_SIGNAL
+                JSR WAIT_T
+                AND #TIMER_SIGNAL
+                BEQ _loop
+                TSX                     ; out of time: check once more
+                STA STACK+1,X
+                JMP _loop
+
+_ended          PLA
+                JSR TIMEOUT_END
+                LDX TID
+                LDA JCODE0,X
+                CLC
+                RTS
+
+_time           PLA
+                LDX TID
+                SEI                     ; stop joining, unless it ended
+                LDA JOIN0,X             ; just now
+                CMP #NO_TASK
+                BEQ +
+                LDA #NO_TASK
+                STA JOIN0,X
+                CLI
+                JSR TIMEOUT_END
+                LDA #$FE
+                SEC
+                RTS
++               CLI
+                LDA #$00
+                PHA
+                BEQ _ended              ; always taken
 

@@ -1,12 +1,13 @@
 1 rem rtos test 10: ml jump table api
 2 rem fork, add_task, end_task, get_tid
 3 rem the ml part is test10.asm (test10ml)
+5 if peek(56)>158 then poke 55,0:poke 56,158:clr
 10 if z=0 then z=1:load"rtos",8,1
 15 if z=1 then z=2:load"test10ml",8,1
 20 sys 49152
 30 gosub 9900
 40 print"test 10: ml jump table api":print
-100 sys 52736
+100 sys 40448
 110 n$="fork: parent returns":ok=peek(mb+17)=1:gosub 9000
 120 c=peek(mb+16):n$="fork: parent gets id"+str$(c):ok=c>0 and c<mt
 125 gosub 9000
@@ -14,22 +15,23 @@
 140 q=usr(13),c,c:wa=mb+18:gosub 9400
 145 n$="fork child runs its own code":ok=peek(mb+18)<>255:gosub 9000
 150 n$="get tid in the child is its id":ok=peek(mb+25)=c:gosub 9000
-160 poke mb+26,c:sys 52928:s=usr(5),c
+160 poke mb+26,c:sys 40640:s=usr(5),c
 170 n$="end task ends another task":ok=s=0 and peek(mb+27)=0:gosub 9000
-180 poke mb+26,200:sys 52928
+180 poke mb+26,200:sys 40640
 190 n$="end task with a bad id: carry set":ok=peek(mb+27)=1:gosub 9000
-200 poke mb+21,0:sys 52800
+200 poke mb+21,0:sys 40512
 210 n$="add task: parent returns":ok=peek(mb+20)=1:gosub 9000
 220 d=peek(mb+19):q=usr(13),d,d:wa=mb+22:gosub 9400
 230 n$="add task task starts with y=255":ok=peek(mb+21)=255:gosub 9000
 240 q=usr(22),10:s=usr(5),d:n$="task ends at its final rts":ok=s=0:gosub 9000
-250 sys 52960:n$="get tid in task 0 is 0":ok=peek(mb+28)=0:gosub 9000
+245 r=usr(4),d:n$="exit code is a at the rts (77)":ok=r=77:gosub 9000
+250 sys 40672:n$="get tid in task 0 is 0":ok=peek(mb+28)=0:gosub 9000
 260 gosub 9600:c=nx:t=usr(2):gosub 9640:if t=255 then 5200
-270 ws=4:gosub 9500:poke mb+29,c:sys 52968
+270 ws=4:gosub 9500:poke mb+29,c:sys 40680
 280 n$="signal irq keeps irqs masked":ok=(peek(mb+30)and 4)=4:gosub 9000
 290 wa=mb+31:gosub 9400:n$="signal irq wakes a waiting task"
 295 ok=peek(wa)=1:gosub 9000:q=usr(3),c
-300 f=usr(10):g=usr(11):poke mb+23,0:sys 52864
+300 f=usr(10):g=usr(11):poke mb+23,0:sys 40576
 310 n$="fork with no free slot: carry set":ok=peek(mb+24)=1:gosub 9000
 320 n$="forked until full:"+str$(peek(mb+23)):ok=peek(mb+23)=mt-1:gosub 9000
 330 f2=usr(10):g=usr(11):n$="no forbid leak on failure":ok=f2=f:gosub 9000
@@ -75,6 +77,6 @@
 9710 h=peek(56331):m=peek(56330):s1=peek(56329):t1=peek(56328)
 9720 tt=(int(m/16)*10+(m and 15))*600+(int(s1/16)*10+(s1 and 15))*10
 9730 tt=tt+(t1 and 15):return
-9900 rem init. mb = mailbox at $cf00, shared by all tasks
-9910 mt=usr(6):mb=52992:ps=0:fl=0:kp=0
+9900 rem init. mb = mailbox at $9f00, shared by all tasks
+9910 mt=usr(6):mb=40704:ps=0:fl=0:kp=0
 9920 for i=0 to 63:poke mb+i,255:next:return

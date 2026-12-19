@@ -1,9 +1,14 @@
 ;========================================================================
 ; api.asm - the assembly-language API (reached through the jump table)
 ;
-; Register conventions are not uniform yet: GET_* take the task ID in X,
-; SET_* and SIGNAL take it in Y, and SLEEP takes its 16-bit value as
-; A = hi, Y = lo. See the coding standards review before relying on them.
+; Register conventions (v1.0):
+;   task ID           in X
+;   8-bit value       in A (priority, co-op, quantum, signals, exit code,
+;                     message length)
+;   16-bit value      A = hi, Y = lo (jiffies, start address)
+;   pointers          in BASIC's zero page: $22/$23 (messages), $14/$15,
+;                     $49, $4A (WAIT_MEMORY)
+;   result            in A; failure is carry set
 ;
 ; Interrupts: a routine marked "Switches tasks" must be called with IRQs
 ; enabled, and never from an interrupt handler. It may switch tasks
@@ -42,35 +47,37 @@ PERMIT          PHP
 
 ;------------------------------------------------------------------------
 ; SET_PRI - set a task's priority. Higher priority runs first.
-; In:   A = priority, Y = task ID
+; In:   A = priority, X = task ID
 ; Out:  -
 ; Uses: -
 ;------------------------------------------------------------------------
-SET_PRI         STA PRI0,Y
+SET_PRI         STA PRI0,X
                 RTS
 
 ;------------------------------------------------------------------------
 ; GET_PRI - get a task's priority.
 ; In:   X = task ID
-; Out:  Y = priority
-; Uses: Y
+; Out:  A = priority
+; Uses: A
 ;------------------------------------------------------------------------
-GET_PRI         LDY PRI0,X
+GET_PRI         LDA PRI0,X
                 RTS
 
 ;------------------------------------------------------------------------
 ; SET_COOP - move a task to a co-op, releasing the co-op it was in.
 ;       A running task takes its new co-op if it is free. If another
 ;       task holds it, the scheduler switches this one out.
-; In:   A = co-op (masked to 0-15), Y = task ID
+; In:   A = co-op (masked to 0-15), X = task ID
 ; Out:  -
-; Uses: A X
+; Uses: A X Y
 ; Note: leaves the I flag as it was on entry
 ;------------------------------------------------------------------------
 SET_COOP        AND #MXCOOPS-1
                 PHP
                 SEI
                 PHA
+                TXA
+                TAY                     ; Y = task, for COOP_RELEASE
                 JSR COOP_RELEASE        ; leave the old co-op
                 PLA
                 STA COOP0,Y
@@ -89,29 +96,29 @@ SET_COOP        AND #MXCOOPS-1
 ; SET_QUANTUM - set a task's quantum: the jiffies it may run before a
 ;       task of equal priority in another co-op can take over. 0 = no
 ;       time limit. Takes effect from its next quantum.
-; In:   A = quantum, Y = task ID
+; In:   A = quantum, X = task ID
 ; Out:  -
 ; Uses: -
 ;------------------------------------------------------------------------
-SET_QUANTUM     STA QUANTUM0,Y
+SET_QUANTUM     STA QUANTUM0,X
                 RTS
 
 ;------------------------------------------------------------------------
 ; GET_QUANTUM - get a task's quantum.
 ; In:   X = task ID
-; Out:  Y = quantum
-; Uses: Y
+; Out:  A = quantum
+; Uses: A
 ;------------------------------------------------------------------------
-GET_QUANTUM     LDY QUANTUM0,X
+GET_QUANTUM     LDA QUANTUM0,X
                 RTS
 
 ;------------------------------------------------------------------------
 ; GET_COOP - get a task's co-op.
 ; In:   X = task ID
-; Out:  Y = co-op
-; Uses: Y
+; Out:  A = co-op
+; Uses: A
 ;------------------------------------------------------------------------
-GET_COOP        LDY COOP0,X
+GET_COOP        LDA COOP0,X
                 RTS
 
 ;------------------------------------------------------------------------
@@ -120,11 +127,11 @@ GET_COOP        LDY COOP0,X
 ;       TS_PREEMPT if it holds its co-op (it was pre-empted while
 ;       running) or TS_COOPTED if another task holds it.
 ; In:   X = task ID
-; Out:  Y = TS_xxx
+; Out:  A = TS_xxx
 ; Uses: A Y
 ;------------------------------------------------------------------------
-GET_STATE       LDY TASK_STATE0,X
-                CPY #TS_READY
+GET_STATE       LDA TASK_STATE0,X
+                CMP #TS_READY
                 BNE _done               ; not READY: stored state
                 LDY COOP0,X
                 LDA COOP_OWNER,Y
@@ -132,11 +139,11 @@ GET_STATE       LDY TASK_STATE0,X
                 TXA
                 CMP COOP_OWNER,Y
                 BNE _coopted
-                LDY #TS_PREEMPT         ; it holds its own co-op
+                LDA #TS_PREEMPT         ; it holds its own co-op
                 RTS
-_coopted        LDY #TS_COOPTED         ; another task holds it
+_coopted        LDA #TS_COOPTED         ; another task holds it
                 RTS
-_ready          LDY #TS_READY
+_ready          LDA #TS_READY
 _done           RTS
 
 ;------------------------------------------------------------------------
@@ -211,25 +218,25 @@ WAIT_T          TAX
 ;------------------------------------------------------------------------
 ; SIGNAL - post signals to a task. If it was waiting for any of them,
 ;       reschedule at once.
-; In:   A = signals, Y = task ID
+; In:   A = signals, X = task ID
 ; Out:  A = the task's signal set after posting
-; Uses: A X
+; Uses: A X Y
 ; Switches tasks: yes, if the task was waiting for one of the signals
 ; Note: ends with CLI
 ;------------------------------------------------------------------------
 SIGNAL          SEI                     ; mask IRQs for the read-modify-write
-                ORA SIGNAL0,Y
-                STA SIGNAL0,Y
-                LDA WAIT0,Y
-                AND SIGNAL0,Y
+                ORA SIGNAL0,X
+                STA SIGNAL0,X
+                LDA WAIT0,X
+                AND SIGNAL0,X
                 CLI
                 BEQ +
-                TYA                     ; UM_TS_PROC does not preserve Y,
+                TXA                     ; UM_TS_PROC does not preserve X,
                 PHA                     ; so keep the task ID on our stack
                 JSR UM_TS_PROC          ; reschedule
                 PLA
-                TAY
-+               LDA SIGNAL0,Y           ; return the task's signal set
+                TAX
++               LDA SIGNAL0,X           ; return the task's signal set
                 RTS
 
 ;------------------------------------------------------------------------
@@ -239,15 +246,15 @@ SIGNAL          SEI                     ; mask IRQs for the read-modify-write
 ;       INT does on every IRQ unless switching is forbidden: the IRQ
 ;       this is called from, if the handler chains to the KERNAL's, or
 ;       the next jiffy.
-; In:   A = signals, Y = task ID
+; In:   A = signals, X = task ID
 ; Out:  A = the task's signal set after posting
 ; Uses: A
 ; Note: leaves the I flag as it was on entry
 ;------------------------------------------------------------------------
 SIGNAL_IRQ      PHP
                 SEI                     ; mask IRQs for the read-modify-write
-                ORA SIGNAL0,Y
-                STA SIGNAL0,Y
+                ORA SIGNAL0,X
+                STA SIGNAL0,X
                 PLP
                 RTS
 
@@ -340,10 +347,9 @@ TIMEOUT_END     PHA
 ; In:   POKER  ($14/$15) = address
 ;       ANDMSK ($49)     = AND mask
 ;       EORMSK ($4A)     = EOR mask
-; Out:  Y = (PEEK(address) EOR eor) AND and, as INT found it; 0 if the
-;       timeout ran out first (a match is never 0)
+; Out:  A = Y = (PEEK(address) EOR eor) AND and, as INT found it; 0 if
+;       the timeout ran out first (a match is never 0)
 ;       X = running task ID
-;       A = WAITM_SIGNAL, or 0 on a timeout
 ; Uses: A X Y
 ; Switches tasks: yes
 ; Note: ends with CLI. Ends the timeout (TIMEOUT_END).
@@ -393,10 +399,10 @@ WAITM_SET       LDY TID
                 LDA (POKER),Y
                 EOR EORMSK0,X
                 AND ANDMSK0,X
-                TAY                     ; Y = the value, or 0
-                BEQ ++
-+               LDA #WAITM_SIGNAL
-+               RTS
+                TAY                     ; A = Y = the value, or 0
+                RTS
++               TYA                     ; A = Y = the value INT found
+                RTS
 
 ;------------------------------------------------------------------------
 ; Queues. Each task has its own QSIZE-byte ring buffer in QDATA0, at
@@ -441,9 +447,9 @@ QINDEX          AND #QSIZE-1
 ;       (rescheduling at once if it was waiting).
 ;       Used by USR(30).
 ; In:   INDEX1 ($22/$23) = address of the message
-;       Y = length (0-15), X = task ID of the queue's owner
-; Out:  C clear: sent, Y = length
-;       C set: not sent, Y = $FF. Happens when the length is over 15,
+;       A = length (0-15), X = task ID of the queue's owner
+; Out:  C clear: sent, A = length
+;       C set: not sent, A = $FF. Happens when the length is over 15,
 ;       when the queue is the caller's own and lacks room (nobody else
 ;       would empty it), when the owner ends while we wait, or when the
 ;       timeout set by TIMEOUT runs out first.
@@ -452,11 +458,10 @@ QINDEX          AND #QSIZE-1
 ;       was waiting
 ; Note: ends with CLI. Ends the timeout (TIMEOUT_END).
 ;------------------------------------------------------------------------
-ENQUEUE         CPY #QMSGMAX+1
+ENQUEUE         CMP #QMSGMAX+1
                 BCC +
                 JMP _toolong
 +
-                TYA
                 LDY TID
                 STA NQ_LEN0,Y
                 LDA INDEX1+0
@@ -505,10 +510,12 @@ _write          PLA                     ; (FORBID still held)
                 LDY NQ_TO0,X            ; Y = queue owner
                 LDA #NO_TASK
                 STA NQ_TO0,X
+                TYA
+                TAX                     ; X = queue owner
                 LDA #QUEUE_SIGNAL
                 JSR SIGNAL
                 LDX TID
-                LDY NQ_LEN0,X
+                LDA NQ_LEN0,X
                 CLC
                 RTS
 
@@ -517,7 +524,7 @@ _fail           PLA
                 LDA #NO_TASK
                 STA NQ_TO0,X
 _toolong        JSR TIMEOUT_END
-                LDY #$FF
+                LDA #$FF
                 SEC
                 RTS
 
@@ -621,7 +628,7 @@ _none           PLA
 ;       the tasks waiting to write to this queue, rescheduling at once
 ;       if one was waiting.
 ; In:   INDEX1 ($22/$23) = where to put the message (room for 15 bytes)
-; Out:  Y = message length, C clear
+; Out:  A = Y = message length, C clear
 ; Uses: A X Y SCRATCH
 ; Switches tasks: yes, when a writer was waiting for room
 ; Note: ends with CLI
@@ -674,7 +681,8 @@ DQ_COPY         JSR FORBID              ; DEQUEUE_L and SCRATCH are shared
                 TYA
                 JSR UM_TS_PROC          ; let a waiting writer run now
                 TAY                     ; (UM_TS_PROC keeps A)
-+               CLC
++               TYA                     ; A = Y = length
+                CLC
                 RTS
 
 ;------------------------------------------------------------------------
@@ -683,8 +691,8 @@ DQ_COPY         JSR FORBID              ; DEQUEUE_L and SCRATCH are shared
 ;       runs out.
 ;       USR(31) uses DQ_WAIT and DQ_COPY instead.
 ; In:   INDEX1 ($22/$23) = where to put the message (room for 15 bytes)
-; Out:  Y = message length (0-15), C clear
-;       C set: the timeout ran out first, nothing read, Y = $FF
+; Out:  A = message length (0-15), C clear
+;       C set: the timeout ran out first, nothing read, A = $FF
 ; Uses: A X Y
 ; Switches tasks: yes, while the queue is empty, and when a writer was
 ;       waiting for room
@@ -692,7 +700,7 @@ DQ_COPY         JSR FORBID              ; DEQUEUE_L and SCRATCH are shared
 ;------------------------------------------------------------------------
 DEQUEUE         JSR DQ_WAIT             ; INDEX1 survives the wait: zero
                 BCC +                   ; page is part of each task's
-                LDY #$FF                ; own saved memory
+                LDA #$FF                ; own saved memory
                 RTS                     ; timed out: C set, nothing read
 +               JMP DQ_COPY
 
@@ -730,13 +738,13 @@ POST_WRITERS    TYA
 ;------------------------------------------------------------------------
 ; ADD_TASK - start a new task at an address.
 ;       The new task gets a copy of the caller's memory, the caller's
-;       priority and co-op, and A = X = 0, Y = $FF. Its stack starts
+;       priority and co-op, and A = $FF, X = Y = 0. Its stack starts
 ;       below the caller's current stack, so it has that much less
 ;       room. When its code ends with RTS, it goes to END_SELF and the
 ;       task ends. Sharing the caller's co-op, it can't run until the
 ;       caller waits or yields, or moves it to another co-op.
-; In:   A = start address lo, Y = start address hi
-; Out:  C clear: Y = the new task's ID
+; In:   A = start address hi, Y = start address lo
+; Out:  C clear: A = the new task's ID
 ;       C set: no free task slot (nothing changed)
 ; Uses: A X Y
 ; Note: ends with CLI
@@ -751,13 +759,13 @@ ADD_TASK        LDX #$00
 ;       co-op, so it can't run until the caller waits or yields, or
 ;       moves it to another co-op.
 ; In:   -
-; Out:  C clear: Y = the new task's ID in the parent, $FF in the child
+; Out:  C clear: A = the new task's ID in the parent, $FF in the child
 ;       C set: no free task slot (nothing changed)
 ; Uses: A X Y
 ; Note: ends with CLI
 ;------------------------------------------------------------------------
-FORK            LDA #<FORKED
-                LDY #>FORKED
+FORK            LDA #>FORKED
+                LDY #<FORKED
                 LDX #$01
                                         ; falls through
 ;------------------------------------------------------------------------
@@ -767,7 +775,7 @@ FORK            LDA #<FORKED
 ;       that starts the new task at the given address, below the
 ;       caller's own stack, and copy the caller's memory to the new
 ;       task's REU bank. IRQs are masked from the slot search on.
-; In:   A = start address lo, Y = start address hi
+; In:   A = start address hi, Y = start address lo
 ;       X = non-zero for FORK, 0 for ADD_TASK (whose frame also returns
 ;       to END_SELF)
 ; Out:  as FORK and ADD_TASK
@@ -775,8 +783,8 @@ FORK            LDA #<FORKED
 NEW_TASK        JSR FORBID
                 SEI                     ; INT must not post to the slot
                                         ; while it is being cleared
-                STA SCRATCH+0           ; start address
-                STY SCRATCH+1
+                STY SCRATCH+0           ; start address
+                STA SCRATCH+1
                 STX FORK_FLAG
                 LDX TID
 -               INX
@@ -836,17 +844,17 @@ NEW_TASK        JSR FORBID
                 PHA
 
 ; Push a fake interrupt frame that starts the new task at SCRATCH
-; (FORKED for FORK), with A = X = 0 and Y = $FF
+; (FORKED for FORK), with A = $FF and X = Y = 0
 +               LDA SCRATCH+1
                 PHA
                 LDA SCRATCH+0
                 PHA
                 LDA #FAKE_P
                 PHA
-                LDA #$00                ; A, X, Y
+                LDA #NO_TASK            ; A
                 PHA
+                LDA #$00                ; X, Y
                 PHA
-                LDA #NO_TASK
                 PHA
 
 ; Duplicate the current task's memory for the new task
@@ -866,39 +874,39 @@ _copied         LDY NTID
                 LDY TID
                 LDX SP0,Y
                 TXS
-                LDY NTID                ; parent gets the new task's ID. Read
-                JSR PERMIT              ; it before the CLI: the scheduler
-                CLI                     ; uses NTID. PERMIT keeps the I flag
-                CLC
+                JSR PERMIT              ; (keeps the I flag: still masked)
+                LDA NTID                ; parent gets the new task's ID. Read
+                CLI                     ; it before the CLI: the scheduler
+                CLC                     ; uses NTID
 FORKED          RTS                     ; FORK's new task starts here
 
 ;------------------------------------------------------------------------
 ; GET_TID - get the running task's ID.
 ; In:   -
-; Out:  Y = task ID
-; Uses: Y
+; Out:  A = task ID
+; Uses: A
 ;------------------------------------------------------------------------
-GET_TID         LDY TID
+GET_TID         LDA TID
                 RTS
 
 ;------------------------------------------------------------------------
 ; GET_VERSION - get the API version: major * 100 + minor (100 = 1.0),
 ;       the same number as USR(0).
 ; In:   -
-; Out:  Y = API version
-; Uses: Y
+; Out:  A = API version
+; Uses: A
 ;------------------------------------------------------------------------
-GET_VERSION     LDY #API_VERSION
+GET_VERSION     LDA #API_VERSION
                 RTS
 
 ;------------------------------------------------------------------------
 ; GET_MAXTASKS - get the number of task slots, the same as USR(6):
 ;       task IDs are 0 to this - 1.
 ; In:   -
-; Out:  Y = number of task slots
-; Uses: Y
+; Out:  A = number of task slots
+; Uses: A
 ;------------------------------------------------------------------------
-GET_MAXTASKS    LDY MAX_TASKS
+GET_MAXTASKS    LDA MAX_TASKS
                 RTS
 
 
@@ -911,20 +919,22 @@ GET_MAXTASKS    LDY MAX_TASKS
 ;       END_SELF ends the running task; an ADD_TASK task's final RTS
 ;       goes there, which is the usual way for an ML task to end, and
 ;       A at that RTS is its exit code.
-; In:   A = exit code, Y = task ID (END_TASK only)
+; In:   A = exit code, X = task ID (END_TASK only)
 ; Out:  ending the running task: does not return
 ;       ending another task, or a slot that is already unused (which
 ;       changes nothing): C clear
-;       C set: Y is not a task ID (nothing changed)
+;       C set: X is not a task ID (nothing changed)
 ; Uses: A X Y
 ; Switches tasks: yes
 ;------------------------------------------------------------------------
-END_SELF        LDY TID
-END_TASK        CPY MAX_TASKS
+END_SELF        LDX TID
+END_TASK        CPX MAX_TASKS
                 BCC +
                 RTS                     ; C set: not a task ID
 +               SEI
                 PHA
+                TXA
+                TAY                     ; Y = task
                 LDA TASK_STATE0,Y
                 BNE +
                 PLA                     ; already unused: nothing to end
@@ -971,24 +981,26 @@ END_TASK        CPY MAX_TASKS
 ;       slot kept: 0 if it never held a task (INITIALIZE clears them).
 ;       Waits for JOIN_SIGNAL, at most as long as the timeout set by
 ;       TIMEOUT just before.
-; In:   Y = task ID
+; In:   X = task ID
 ; Out:  C clear: the task has ended, A = exit code
-;       C set: A = $FE, the timeout ran out first; or A = $FF, Y is
+;       C set: A = $FE, the timeout ran out first; or A = $FF, X is
 ;           the caller or not a task ID (nothing waited)
 ; Uses: A X Y
 ; Switches tasks: yes, while the task runs
 ; Note: ends with CLI. Ends the timeout (TIMEOUT_END).
 ;------------------------------------------------------------------------
-JOIN            CPY MAX_TASKS
+JOIN            CPX MAX_TASKS
                 BCS _bad
-                CPY TID
+                CPX TID
                 BNE +                   ; joining ourselves: for ever
 _bad            JSR TIMEOUT_END
                 LDA #$FF
                 SEC
                 RTS
 
-+               LDX TID
++               TXA
+                TAY                     ; Y = task
+                LDX TID
                 SEI                     ; END_TASK can't run in between
                 LDA SIGNAL0,X           ; no JOIN_SIGNAL left over
                 AND #$FF-JOIN_SIGNAL

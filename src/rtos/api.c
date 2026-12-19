@@ -1,6 +1,8 @@
 // Pseudo-C to better understand the API implementation
 //
 // Registers are written as types: "A f(X x)" takes X and returns A.
+// The conventions: task ID in X, an 8-bit value in A, a 16-bit value
+// as A = hi, Y = lo; results in A, failure is carry set.
 // C is the carry flag. PHP;SEI; ... PLP; leaves the I flag as it was.
 // COOP_OK and COOP_RELEASE are in um-ts.c; the queue routines
 // (ENQUEUE, DEQUEUE and their helpers) are in queue.c.
@@ -18,17 +20,17 @@ void permit()
 	PLP;                    // I flag as on entry
 }
 
-void set_pri(A pri, Y task)
+void set_pri(A pri, X task)
 {
 	pri0[task] = pri;
 }
 
-Y get_pri(X task)
+A get_pri(X task)
 {
 	return pri0[task];
 }
 
-void set_coop(A coop, Y task)
+void set_coop(A coop, X task)
 {
 	A = coop & (MXCOOPS-1);
 	PHP;SEI;
@@ -42,26 +44,26 @@ void set_coop(A coop, Y task)
 	PLP;
 }
 
-void set_quantum(A quantum, Y task)
+void set_quantum(A quantum, X task)
 {
 	quantum0[task] = quantum; // from its next quantum
 }
 
-Y get_quantum(X task)
+A get_quantum(X task)
 {
 	return quantum0[task];
 }
 
-Y get_coop(X task)
+A get_coop(X task)
 {
 	return coop0[task];
 }
 
-Y get_state(X task)
+A get_state(X task)
 {
-	Y = task_state0[task];
-	if (Y != TS_READY)
-		return Y;           // stored state
+	A = task_state0[task];
+	if (A != TS_READY)
+		return A;           // stored state
 	Y = coop0[task];
 	if (coop_owner[Y] == COOP_FREE) // (BMI)
 		return TS_READY;
@@ -109,7 +111,7 @@ A wait_t(A mask)
 	return A;
 }
 
-A signal(A signals, Y task)
+A signal(A signals, X task)
 {
 	SEI;
 	signal0[task] |= signals;
@@ -121,7 +123,7 @@ A signal(A signals, Y task)
 	return signal0[task];
 }
 
-A signal_irq(A signals, Y task)
+A signal_irq(A signals, X task)
 {
 	PHP;SEI;
 	signal0[task] |= signals;  // no reschedule: INT's next run of
@@ -191,27 +193,25 @@ A, X, Y waitm_set()
 		poker[0] = poker0[tid*2];
 		poker[1] = poker0[tid*2+1];
 		A = (*poker ^ eormsk0[tid]) & andmsk0[tid];
-		Y = A;
-		if (A)
-			A = WAITM_SIGNAL;
+		Y = A;              // the value, or 0: out of time
 	} else {
-		Y = waitm0[tid];
-		A = WAITM_SIGNAL;
+		Y = waitm0[tid];    // the value INT found
+		A = Y;
 	}
 	return A, X, Y;
 }
 
-C, Y add_task(A lo, Y hi)
+C, A add_task(A hi, Y lo)
 {
-	return new_task(lo, hi, 0);  // X = 0
+	return new_task(hi, lo, 0);  // X = 0
 }
 
-C, Y fork()
+C, A fork()
 {
-	return new_task(<FORKED, >FORKED, 1);
+	return new_task(>FORKED, <FORKED, 1);
 }
 
-C, Y new_task(A lo, Y hi, X fork_flag)
+C, A new_task(A hi, Y lo, X fork_flag)
 {
 	forbid();
 	SEI;                         // INT must not post to the slot
@@ -254,7 +254,7 @@ C, Y new_task(A lo, Y hi, X fork_flag)
 	// a fake interrupt frame that starts the new task at scratch
 	PUSH(>scratch); PUSH(<scratch);
 	PUSH(FAKE_P);                     // I clear, C clear
-	PUSH(0); PUSH(0); PUSH(NO_TASK);  // A, X, Y = 0, 0, $FF
+	PUSH(NO_TASK); PUSH(0); PUSH(0);  // A, X, Y = $FF, 0, 0
 
 	// copy the caller's memory, this stack included, to the new
 	// task's REU bank; XFER_BASIC_XY "returns" to _copied
@@ -263,17 +263,27 @@ C, Y new_task(A lo, Y hi, X fork_flag)
 _copied:
 	sp0[ntid] = S;      // the new task's stack, frame on top
 	S = sp0[tid];       // the caller's stack again
-	Y = ntid;           // read it before the CLI: the
-	permit();           // scheduler uses ntid
-	CLI;                // (permit keeps the I flag)
-	return C clear, Y;
+	permit();           // (keeps the I flag: still masked)
+	A = ntid;           // read it before the CLI: the
+	CLI;                // scheduler uses ntid
+	return C clear, A;
 FORKED:                 // FORK's new task starts here, from
-	return C clear, Y;  // the frame: Y = $FF, C clear
+	return C clear, A;  // the frame: A = $FF, C clear
 }
 
-Y get_tid()
+A get_tid()
 {
 	return tid;
+}
+
+A get_version()
+{
+	return API_VERSION;     // 100 = 1.0
+}
+
+A get_maxtasks()
+{
+	return MAX_TASKS;
 }
 
 void end_self(A exit_code)
@@ -281,7 +291,7 @@ void end_self(A exit_code)
 	end_task(exit_code, tid)
 }
 
-C end_task(A exit_code, Y task)
+C end_task(A exit_code, X task)
 {
 	if (task >= MAX_TASKS)
 		return C set;
@@ -310,7 +320,7 @@ C end_task(A exit_code, Y task)
 	return C clear;
 }
 
-C, A join(Y task_id)
+C, A join(X task_id)
 {
 	if ( (task_id >= MAX_TASKS)
 	  || (task_id == tid) ) {

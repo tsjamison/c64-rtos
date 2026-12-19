@@ -13,18 +13,18 @@ COUNT_B         = MB+12                 ; takeovers by task B
 
 ; SYS 40448: start task A, its ID in MB+16
                 * = $9E00
-add_a           LDA #<busy_a
-                LDY #>busy_a
+add_a           LDA #>busy_a
+                LDY #<busy_a
                 JSR RTOS_ADDTASK
-                STY MB+16
+                STA MB+16
                 RTS
 
 ; SYS 40464: start task B, its ID in MB+17
                 * = $9E10
-add_b           LDA #<busy_b
-                LDY #>busy_b
+add_b           LDA #>busy_b
+                LDY #<busy_b
                 JSR RTOS_ADDTASK
-                STY MB+17
+                STA MB+17
                 RTS
 
 busy_a          LDA LAST

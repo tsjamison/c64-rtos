@@ -123,6 +123,7 @@ USR_NONE        JMP FCERR               ; ?ILLEGAL QUANTITY ERROR
 USR_FORK
                 JSR FORK
                 BCS _error
+                TAY
                 JMP SNGFLT
 _error          LDX #ERR_OUT_OF_MEMORY  ; every slot is in use
                 JMP ERROR
@@ -180,6 +181,7 @@ USR_MAXTASKS    LDY MAX_TASKS
 ;------------------------------------------------------------------------
 USR_STATE       JSR GETTASK
                 JSR GET_STATE
+                TAY
                 JMP SNGFLT
 
 ;------------------------------------------------------------------------
@@ -188,7 +190,8 @@ USR_STATE       JSR GETTASK
 ;       the task had before the call.
 ;------------------------------------------------------------------------
 USR_SETPRI      JSR GETTASK
-                JSR GET_PRI             ; Y = current priority
+                JSR GET_PRI
+                TAY                     ; Y = current priority
                 JSR CHRGOT              ; (keeps X and Y)
                 CMP #','
                 BNE _get                ; no ",PRI": just return it
@@ -197,9 +200,11 @@ USR_SETPRI      JSR GETTASK
                 TXA                     ; task ID
                 PHA
                 JSR COMBYT              ; X = new priority
+                TXA
+                TAY                     ; Y = new priority
                 PLA
-                TAY                     ; Y = task ID
-                TXA                     ; A = new priority
+                TAX                     ; X = task ID
+                TYA                     ; A = new priority
                 JSR SET_PRI
                 PLA
                 TAY                     ; Y = old priority
@@ -214,7 +219,8 @@ _get            JMP SNGFLT
 ;       call.
 ;------------------------------------------------------------------------
 USR_QUANTUM     JSR GETTASK
-                JSR GET_QUANTUM         ; Y = current quantum
+                JSR GET_QUANTUM
+                TAY                     ; Y = current quantum
                 JSR CHRGOT              ; (keeps X and Y)
                 CMP #','
                 BNE _get                ; no ",QUANTUM": just return it
@@ -223,9 +229,11 @@ USR_QUANTUM     JSR GETTASK
                 TXA                     ; task ID
                 PHA
                 JSR COMBYT              ; X = new quantum
+                TXA
+                TAY                     ; Y = new quantum
                 PLA
-                TAY                     ; Y = task ID
-                TXA                     ; A = new quantum
+                TAX                     ; X = task ID
+                TYA                     ; A = new quantum
                 JSR SET_QUANTUM
                 PLA
                 TAY                     ; Y = old quantum
@@ -238,7 +246,8 @@ _get            JMP SNGFLT
 ; Errors: ?ILLEGAL QUANTITY ERROR for a co-op above 15
 ;------------------------------------------------------------------------
 USR_SETCOOP     JSR GETTASK
-                JSR GET_COOP            ; Y = current co-op
+                JSR GET_COOP
+                TAY                     ; Y = current co-op
                 JSR CHRGOT              ; (keeps X and Y)
                 CMP #','
                 BNE _get                ; no ",COOP": just return it
@@ -250,9 +259,11 @@ USR_SETCOOP     JSR GETTASK
                 CPX #MXCOOPS
                 BCC +
                 JMP FCERR               ; ?ILLEGAL QUANTITY: co-ops are 0-15
-+               PLA
-                TAY                     ; Y = task ID
-                TXA                     ; A = new co-op
++               TXA
+                TAY                     ; Y = new co-op
+                PLA
+                TAX                     ; X = task ID
+                TYA                     ; A = new co-op
                 JSR SET_COOP
                 PLA
                 TAY                     ; Y = old co-op
@@ -305,9 +316,11 @@ USR_SIGNAL      JSR GETTASK
                 TXA
                 PHA
                 JSR COMBYT              ; X = signals
-                PLA
-                TAY                     ; Y = task ID
                 TXA
+                TAY                     ; Y = signals
+                PLA
+                TAX                     ; X = task ID
+                TYA
                 JSR SIGNAL
                 TAY
                 JMP SNGFLT
@@ -391,13 +404,12 @@ USR_NQ          JSR FRMEVL
                 STA INDEX1+0
                 PLA
                 STA INDEX1+1
-                PLA
+                PLA                     ; A = length
+                JSR ENQUEUE             ; A = length, or $FF
                 TAY
-                JSR ENQUEUE
                 LDA #$00
                 BCC +
-                LDA #$FF                ; not sent: -1
-                TAY
+                LDA #$FF                ; not sent: -1 (Y = $FF too)
 +               JMP GIVAYF              ; A/Y = length, or -1
 
 ;------------------------------------------------------------------------
@@ -452,10 +464,10 @@ USR_REMTASK     LDA TID
                 TXA
                 PHA
 _end            PLA
-                TAX                     ; X = exit code
+                TAY                     ; Y = exit code
                 PLA
-                TAY                     ; Y = task
-                TXA
+                TAX                     ; X = task
+                TYA
                 JSR END_TASK
                 LDY #$00
                 JMP SNGFLT
@@ -477,7 +489,7 @@ USR_JOIN        JSR GETTASK             ; X = task
                 PHA
                 JSR GET_TIMEOUT
                 PLA
-                TAY
+                TAX
                 JSR JOIN
                 BCC +
                 LDA #$FF                ; timed out: -1

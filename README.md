@@ -353,30 +353,32 @@ Machine code calls the RTOS through a jump table at `$C000`, in the same order a
 | Entry           | Address | BASIC     | In | Out |
 | -----           | ------- | -----     | -- | --- |
 | RTOS_INIT       | `$C000` | SYS 49152 | | |
-| RTOS_VERSION    | `$C003` | USR(0)    | | Y = API version |
-| RTOS_GETTID     | `$C006` | USR(1)    | | Y = running task |
-| RTOS_FORK       | `$C009` | USR(2)    | | C clear: Y = new task in the parent, `$FF` in the child; C set: no free slot |
-| RTOS_ADDTASK    | `$C00C` |           | A = start lo, Y = start hi | C clear: Y = new task; C set: no free slot. The task's final RTS ends it, with A as its exit code |
-| RTOS_ENDTASK    | `$C00F` | USR(3)    | A = exit code, Y = task | C set: not a task ID. Doesn't return if Y is the running task |
-| RTOS_JOIN       | `$C012` | USR(4)    | Y = task | C clear: A = exit code; C set: A = `$FE` timed out, `$FF` bad task |
-| RTOS_GETSTATE   | `$C015` | USR(5)    | X = task | Y = state |
-| RTOS_MAXTASKS   | `$C018` | USR(6)    | | Y = number of task slots |
+| RTOS_VERSION    | `$C003` | USR(0)    | | A = API version |
+| RTOS_GETTID     | `$C006` | USR(1)    | | A = running task |
+| RTOS_FORK       | `$C009` | USR(2)    | | C clear: A = new task in the parent, `$FF` in the child; C set: no free slot |
+| RTOS_ADDTASK    | `$C00C` |           | A = start hi, Y = start lo | C clear: A = new task; C set: no free slot. The task starts with A = `$FF`; its final RTS ends it, with A as its exit code |
+| RTOS_ENDTASK    | `$C00F` | USR(3)    | A = exit code, X = task | C set: not a task ID. Doesn't return if X is the running task |
+| RTOS_JOIN       | `$C012` | USR(4)    | X = task | C clear: A = exit code; C set: A = `$FE` timed out, `$FF` bad task |
+| RTOS_GETSTATE   | `$C015` | USR(5)    | X = task | A = state |
+| RTOS_MAXTASKS   | `$C018` | USR(6)    | | A = number of task slots |
 | RTOS_FORBID     | `$C01B` | USR(10)   | | |
 | RTOS_PERMIT     | `$C01E` | USR(11)   | | (leaves the I flag as it was) |
-| RTOS_GETPRI     | `$C021` | USR(12)   | X = task | Y = priority |
-| RTOS_SETPRI     | `$C024` | USR(12)   | A = priority, Y = task | |
-| RTOS_GETCOOP    | `$C027` | USR(13)   | X = task | Y = co-op |
-| RTOS_SETCOOP    | `$C02A` | USR(13)   | A = co-op, Y = task | |
-| RTOS_GETQUANTUM | `$C02D` | USR(14)   | X = task | Y = quantum |
-| RTOS_SETQUANTUM | `$C030` | USR(14)   | A = quantum, Y = task | |
+| RTOS_GETPRI     | `$C021` | USR(12)   | X = task | A = priority |
+| RTOS_SETPRI     | `$C024` | USR(12)   | A = priority, X = task | |
+| RTOS_GETCOOP    | `$C027` | USR(13)   | X = task | A = co-op |
+| RTOS_SETCOOP    | `$C02A` | USR(13)   | A = co-op, X = task | |
+| RTOS_GETQUANTUM | `$C02D` | USR(14)   | X = task | A = quantum |
+| RTOS_SETQUANTUM | `$C030` | USR(14)   | A = quantum, X = task | |
 | RTOS_WAIT       | `$C033` | USR(20)   | A = signal mask | A = signals that woke it, 0 on a timeout |
-| RTOS_SIGNAL     | `$C036` | USR(21)   | A = signals, Y = task | A = the task's signal set |
-| RTOS_SIGNALIRQ  | `$C039` |           | A = signals, Y = task | A = the task's signal set. Never switches tasks: for interrupt handlers |
+| RTOS_SIGNAL     | `$C036` | USR(21)   | A = signals, X = task | A = the task's signal set |
+| RTOS_SIGNALIRQ  | `$C039` |           | A = signals, X = task | A = the task's signal set. Never switches tasks: for interrupt handlers |
 | RTOS_SLEEP      | `$C03C` | USR(22)   | A = jiffies hi, Y = lo | A = 64, or 0 for a yield |
-| RTOS_WAITMEM    | `$C03F` | USR(23)   | `$14/$15` = address, `$49` = AND, `$4A` = EOR | Y = the match, 0 on a timeout |
+| RTOS_WAITMEM    | `$C03F` | USR(23)   | `$14/$15` = address, `$49` = AND, `$4A` = EOR | A = Y = the match, 0 on a timeout |
 | RTOS_TIMEOUT    | `$C042` | ,T | A = jiffies hi, Y = lo | sets the timeout for the next wait |
-| RTOS_ENQUEUE    | `$C045` | USR(30)   | `$22/$23` = message, Y = length 0-15, X = task | C clear: Y = length; C set: not sent |
-| RTOS_DEQUEUE    | `$C048` | USR(31)   | `$22/$23` = 15-byte buffer | C clear: Y = length; C set: timed out |
+| RTOS_ENQUEUE    | `$C045` | USR(30)   | `$22/$23` = message, A = length 0-15, X = task | C clear: A = length; C set: not sent |
+| RTOS_DEQUEUE    | `$C048` | USR(31)   | `$22/$23` = 15-byte buffer | C clear: A = length; C set: timed out |
+
+The conventions: a task ID goes in X, an 8-bit value in A, a 16-bit value as A = hi, Y = lo, and pointers in the zero-page addresses BASIC itself uses. Results come back in A, and carry set means failure.
 
 Routines that can switch tasks (FORK, ADDTASK, ENDTASK, JOIN, WAIT, SIGNAL, SLEEP, WAITMEM, ENQUEUE, DEQUEUE) must be called with IRQs enabled, and never from an interrupt handler. The comments in `src/rtos/api.asm` give each routine's registers in full.
 

@@ -22,7 +22,7 @@
 200 poke mb+21,0:sys 40512
 210 n$="add task: parent returns":ok=peek(mb+20)=1:gosub 9000
 220 d=peek(mb+19):q=usr(13),d,d:wa=mb+22:gosub 9400
-230 n$="add task task starts with y=255":ok=peek(mb+21)=255:gosub 9000
+230 n$="add task task starts with a=255":ok=peek(mb+21)=255:gosub 9000
 240 q=usr(22),10:s=usr(5),d:n$="task ends at its final rts":ok=s=0:gosub 9000
 245 r=usr(4),d:n$="exit code is a at the rts (77)":ok=r=77:gosub 9000
 250 sys 40672:n$="get tid in task 0 is 0":ok=peek(mb+28)=0:gosub 9000

@@ -12,9 +12,9 @@ MB              = $9F00
                 * = $9E00
 fork_t          JSR RTOS_FORK
                 BCS _err
-                CPY #$FF
+                CMP #$FF
                 BEQ _child
-                STY MB+16               ; parent: the new ID
+                STA MB+16               ; parent: the new ID
                 LDA #1
                 STA MB+17               ; parent got back here
                 RTS
@@ -22,25 +22,25 @@ _err            LDA #2
                 STA MB+17
                 RTS
 _child          JSR RTOS_GETTID
-                STY MB+25               ; child: its own ID
+                STA MB+25               ; child: its own ID
 -               INC MB+18
                 JMP -
 
-; SYS 40512: ADD_TASK. The task stores Y as it starts, counts once and
+; SYS 40512: ADD_TASK. The task stores A as it starts, counts once and
 ; ends with RTS.
                 * = $9E40
-add_t           LDA #<task
-                LDY #>task
+add_t           LDA #>task
+                LDY #<task
                 JSR RTOS_ADDTASK
                 BCS _err
-                STY MB+19               ; parent: the new ID
+                STA MB+19               ; parent: the new ID
                 LDA #1
                 STA MB+20
                 RTS
 _err            LDA #2
                 STA MB+20
                 RTS
-task            STY MB+21               ; Y on entry
+task            STA MB+21               ; A on entry
                 INC MB+22
                 LDA #77                 ; its exit code
                 RTS                     ; to END_SELF: the task ends
@@ -49,7 +49,7 @@ task            STY MB+21               ; Y on entry
                 * = $9E80
 full            JSR RTOS_FORK
                 BCS _none
-                CPY #$FF
+                CMP #$FF
                 BEQ _child
                 INC MB+23               ; one more child
                 JMP full
@@ -60,7 +60,7 @@ _child          JMP _child
 
 ; SYS 40640: END_TASK on the task in MB+26. MB+27 = carry afterwards
                 * = $9EC0
-end_t           LDY MB+26
+end_t           LDX MB+26
                 JSR RTOS_ENDTASK
                 LDA #0
                 ROL                     ; A = carry
@@ -70,13 +70,13 @@ end_t           LDY MB+26
 ; SYS 40672: GET_TID from the main task
                 * = $9EE0
 tid_t           JSR RTOS_GETTID
-                STY MB+28
+                STA MB+28
                 RTS
 
 ; SYS 40680: SIGNAL_IRQ with IRQs masked: signal 1 to the task in MB+29.
 ; MB+30 = the status register afterwards (I must still be set)
                 * = $9EE8
-sig_t           LDY MB+29
+sig_t           LDX MB+29
                 SEI
                 LDA #1
                 JSR RTOS_SIGNALIRQ
@@ -93,30 +93,29 @@ sig_t           LDY MB+29
 INDEX1          = $22
                 * = $9F40
 q_t             JSR RTOS_VERSION
-                STY MB+32
+                STA MB+32
                 JSR RTOS_MAXTASKS
-                STY MB+33
+                STA MB+33
                 LDA #<msg
                 STA INDEX1
                 LDA #>msg
                 STA INDEX1+1
                 JSR RTOS_GETTID
-                TYA
                 TAX                     ; X = our own task ID
-                LDY #2
+                LDA #2
                 JSR RTOS_ENQUEUE
+                STA MB+35               ; (STA keeps the carry)
                 LDA #0
                 ROL
                 STA MB+34
-                STY MB+35
                 LDA #<(MB+36)
                 STA INDEX1
                 LDA #>(MB+36)
                 STA INDEX1+1
                 JSR RTOS_DEQUEUE
+                STA MB+39
                 LDA #0
                 ROL
                 STA MB+38
-                STY MB+39
                 RTS
 msg             .text "OK"

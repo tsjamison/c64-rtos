@@ -1020,14 +1020,7 @@ _loop           LDX TID
                 BEQ _loop
                 TSX                     ; out of time: check once more
                 STA STACK+1,X
-                JMP _loop
-
-_ended          PLA
-                JSR TIMEOUT_END
-                LDX TID
-                LDA JCODE0,X
-                CLC
-                RTS
+                BNE _loop
 
 _time           PLA
                 LDX TID
@@ -1045,5 +1038,12 @@ _time           PLA
 +               CLI
                 LDA #$00
                 PHA
-                BEQ _ended              ; always taken
+
+_ended          PLA
+                JSR TIMEOUT_END
+                LDX TID
+                LDA JCODE0,X
+                CLC
+                RTS
+
 

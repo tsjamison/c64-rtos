@@ -1,4 +1,26 @@
 ;========================================================================
+; Copyright (c) 2026 Tim Jamison
+;
+; Permission is hereby granted, free of charge, to any person obtaining a copy
+; of this software and associated documentation files (the "Software"), to deal
+; in the Software without restriction, including without limitation the rights
+; to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+; copies of the Software, and to permit persons to whom the Software is
+; furnished to do so, subject to the following conditions:
+;
+; The above copyright notice and this permission notice shall be included in all
+; copies or substantial portions of the Software.
+;
+; THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+; IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+; FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+; AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+; LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+; SOFTWARE.
+;========================================================================
+
+;========================================================================
 ; C64 RTOS - multitasking for the Commodore 64
 ;
 ; Main source file. The other source files are included near the end.
@@ -530,12 +552,11 @@ COOP_OWNER      .fill MXCOOPS   ; task holding each co-op, COOP_FREE = free
 XFER_RET        .word ?         ; where XFER_BASIC_XY returns to
 INT_POKER       .word ?         ; INT scratch: saved POKER
 
-; REU_SIZE's 257-byte buffer shares memory with the queue data: it runs
-; only from INITIALIZE, before the queues are reset.
-REU_TEMP                        ; REU_SIZE: probe byte + one saved byte per bank
+; REU_SIZE's 10 bytes share the queue data: it runs only from
+; INITIALIZE, before the queues are reset.
+REU_BYTE        = QDATA0        ; REU_SIZE: the byte each transfer moves
+REU_SAVE        = QDATA0+1      ; REU_SIZE: byte 0 of banks 0, 1, 2, 4 ... 128
 QDATA0          .fill MXTASKS*QSIZE ; queue data, QSIZE bytes per task
-                .fill 257-MXTASKS*QSIZE ; the rest of REU_TEMP
-REU_LAST        .byte ?         ; REU_SIZE: last bank number read back
 SIZEL           .byte ?         ; REU_SIZE: banks found, lo (INITIALIZE
 SIZEH           .byte ?         ;   reuses them on a second run), hi
 

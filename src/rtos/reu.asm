@@ -1,4 +1,26 @@
 ;========================================================================
+; Copyright (c) 2026 Tim Jamison
+;
+; Permission is hereby granted, free of charge, to any person obtaining a copy
+; of this software and associated documentation files (the "Software"), to deal
+; in the Software without restriction, including without limitation the rights
+; to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+; copies of the Software, and to permit persons to whom the Software is
+; furnished to do so, subject to the following conditions:
+;
+; The above copyright notice and this permission notice shall be included in all
+; copies or substantial portions of the Software.
+;
+; THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+; IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+; FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+; AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+; LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+; SOFTWARE.
+;========================================================================
+
+;========================================================================
 ; reu.asm - RAM Expansion Unit: size detection and task memory transfer
 ; REU programming: https://codebase64.net/doku.php?id=base:reu_programming
 ;========================================================================
@@ -19,89 +41,116 @@ XFER_SWAP       = $B2           ; C64 <-> REU
 
 ;------------------------------------------------------------------------
 ; REU_SIZE - detect the REU and count its 64KB banks.
-;       Writes each bank's number into byte 0 of that bank, reads them
-;       back to find where the bank numbers wrap, then puts back the
-;       bytes it changed.
+;       REUs come in powers of two (2 banks for 128KB up to 256 for
+;       16MB). Past the last bank, a bank number either wraps onto
+;       bank 0 (the bank register ignores the bits above the size), or
+;       reaches no memory at all (the 1764: its 256KB decode as 512KB,
+;       and banks 4-7 don't keep what is written to them). Puts 0 in
+;       byte 0 of bank 0, then the bank number into byte 0 of banks 1,
+;       2, 4 ... 128 in turn: the first that doesn't read back, or that
+;       changes bank 0, is the size. Then puts every byte it changed
+;       back, last bank first, so the REU's contents are kept. 28
+;       one-byte transfers at most.
 ; In:   -
 ; Out:  A = banks hi, X = banks lo (A/X = 0 if there is no REU)
+;       SIZEH/SIZEL = the same
 ; Uses: A X Y
 ;------------------------------------------------------------------------
 REU_SIZE
-; An REU is present if its registers keep the values written to them
-                LDX #2
+; An REU is present if its address registers keep the values written to
+; them: 2-5 into $DF02-$DF05, all written before any is read back
+                LDX #5
 -               TXA
-                STA REU_STATUS,X        ; $DF02-$DF05
-                INX
-                CPX #6
-                BNE -
-
-                LDX #2
+                STA REU_STATUS,X
+                DEX
+                CPX #2
+                BCS -
+                LDX #5
 -               TXA
                 CMP REU_STATUS,X
-                BEQ +
+                BNE _none
+                DEX
+                CPX #2
+                BCS -
 
-                LDA #0                  ; no REU
-                LDX #0
-                RTS
-
-+               INX
-                CPX #6
-                BNE -
-
+; Every transfer is one byte between REU_BYTE and byte 0 of a bank
                 LDA #0
                 STA SIZEH
+                STA SIZEL
                 STA REU_REUBASE+0
                 STA REU_REUBASE+1
                 STA REU_TRANSLEN+1
-                STA REU_CONTROL
+                STA REU_CONTROL         ; both addresses count up
                 LDA #1
-                STA REU_TRANSLEN+0      ; 1 byte at a time
-
-                LDA #<REU_TEMP
+                STA REU_TRANSLEN+0
+                LDA #<REU_BYTE
                 STA REU_C64BASE+0
-                LDA #>REU_TEMP
+                LDA #>REU_BYTE
                 STA REU_C64BASE+1
 
-; Swap the bank number into byte 0 of every bank, keeping the old byte
-                LDY #XFER_SWAP
-                LDX #0
--               STX REU_REUBASE+2       ; bank
-                STX REU_TEMP
-                STY REU_COMMAND
-                LDA REU_TEMP
-                STA REU_TEMP+1,X
-                INX
-                BNE -
+; Keep bank 0's byte, and put 0 there
+                LDX #0                  ; bank 0
+                LDY #0                  ; REU_SAVE index
+                JSR _keep               ; and REU_BYTE = 0 written
+                INX                     ; bank 1 first
 
-; Read them back: the count stops where the numbers stop going up
-                LDY #XFER_LOAD
+; Bank X = 1, 2, 4 ... 128: keep its byte and write X there. If it
+; doesn't read back as X, or bank 0 has changed (bank X is bank 0
+; again), the REU has X banks
+-               INY
+                JSR _keep
+                TXA
+                PHA
                 LDX #0
-                STX REU_LAST
--               STX REU_REUBASE+2       ; bank
-                STY REU_COMMAND
-                LDA REU_TEMP
-                CMP REU_LAST
-                BCC +
-                STA REU_LAST
-                INX
-                BNE -
-                INC SIZEH               ; all 256 banks
-+               STX SIZEL
+                LDA #XFER_LOAD
+                JSR _xfer               ; REU_BYTE = bank 0's byte
+                PLA
+                TAX
+                LDA REU_BYTE
+                BNE _found              ; bank X wrapped onto bank 0
+                LDA #XFER_LOAD          ; read bank X back. Read bank 0
+                JSR _xfer               ; first: a bank with no memory
+                CPX REU_BYTE            ; can return the last byte the REU
+                BNE _found              ; moved, here 0, not X
+                TXA
+                ASL
+                TAX
+                BNE -                   ; 128 * 2 = 0: all 256 banks
+                INC SIZEH               ; 256 banks (SIZEL stays 0)
+                LDX #$80                ; the last bank probed
+                BNE +                   ; always taken
+_found          STX SIZEL
++
 
-; Put the original bytes back, last bank first. On a small REU the
-; bank numbers wrap onto the same memory, so going backwards leaves
-; each real bank with its original byte.
-                LDY #XFER_SAVE
-                LDX #$FF
--               STX REU_REUBASE+2       ; bank
-                LDA REU_TEMP+1,X
-                STA REU_TEMP
-                STY REU_COMMAND
-                DEX
-                CPX #$FF
-                BNE -
+; Put the kept bytes back: bank X, X / 2 ... 1, then bank 0
+-               LDA REU_SAVE,Y
+                STA REU_BYTE
+                LDA #XFER_SAVE
+                JSR _xfer
+                TXA
+                LSR
+                TAX                     ; next bank down (1 / 2 = 0)
+                DEY
+                BPL -
                 LDX SIZEL
                 LDA SIZEH
+                RTS
+
+_none           LDA #0                  ; no REU
+                TAX
+                RTS
+
+; Keep byte 0 of bank X in REU_SAVE,Y, then write X there
+_keep           LDA #XFER_LOAD
+                JSR _xfer
+                LDA REU_BYTE
+                STA REU_SAVE,Y
+                STX REU_BYTE
+                LDA #XFER_SAVE
+                                        ; falls through
+; One transfer of byte 0 of bank X: A = XFER_LOAD or XFER_SAVE
+_xfer           STX REU_REUBASE+2
+                STA REU_COMMAND
                 RTS
 
 

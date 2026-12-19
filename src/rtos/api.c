@@ -132,23 +132,21 @@ A signal_irq(A signals, Y task)
 
 A sleep(A hi, Y lo)
 {
-	x = lo;
-	y = hi;
-	A = lo;
+	A = hi;			// 0 jiffies: A = 0, a yield
 	if (hi | lo) {
-		X = timeout();
+		X = timeout(hi, lo);
 		A = TIMER_SIGNAL;
 	}
 	A = wait(A);
 	return A;
 }
 
-X timeout(X lo, Y hi)
+X timeout(A hi, Y lo)
 {
 	PHP;SEI;
 	X = tid;
-	sleep0[X] = lo;
 	sleep1[X] = hi;
+	sleep0[X] = lo;
 	signal0[X] &= ~TIMER_SIGNAL;
 	if (sleep[X] == 0x0000) {
 		signal0[X] |= TIMER_SIGNAL;

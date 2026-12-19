@@ -230,7 +230,7 @@ When the time runs out, the call checks once more before it gives up, so a signa
 
 Because the timeout is read as ",T" after the call, put a USR call that takes one at the end of a PRINT list, or in its own assignment: `print usr(31),x` reads x as the timeout.
 
-Machine code sets a timeout by calling TIMEOUT (`$C030`, X = jiffies lo, Y = jiffies hi) just before WAIT, WAIT_MEMORY, ENQUEUE, DEQUEUE or JOIN (`$C033`, Y = task). They return 0 (WAIT, and Y from WAIT_MEMORY) or carry set (ENQUEUE, DEQUEUE, JOIN) on a timeout.
+Machine code sets a timeout by calling TIMEOUT (`$C030`, A = jiffies hi, Y = jiffies lo, the same as SLEEP) just before WAIT, WAIT_MEMORY, ENQUEUE, DEQUEUE or JOIN (`$C033`, Y = task). They return 0 (WAIT, and Y from WAIT_MEMORY) or carry set (ENQUEUE, DEQUEUE, JOIN) on a timeout.
 
 ### USR(20),MASK[,T] - Wait
 This function will cause the current task to suspend waiting for

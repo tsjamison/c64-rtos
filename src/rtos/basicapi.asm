@@ -265,20 +265,16 @@ _get            JMP SNGFLT
 ; Uses: A X Y POKER (through GETADR)
 ; Errors: ?ILLEGAL QUANTITY ERROR if T is not 0-65535
 ;------------------------------------------------------------------------
-GET_TIMEOUT     LDX #$FF                ; no ",T": $FFFF, for ever
-                LDY #$FF
-                JSR CHRGOT
+GET_TIMEOUT     JSR CHRGOT
                 CMP #','
-                BNE +
-                JSR CHKCOM
+                BEQ +
+                LDA #$FF                ; no ",T": $FFFF, for ever
+                TAY
+                JMP TIMEOUT
++               JSR CHKCOM
                 JSR FRMEVL
                 JSR GETADR              ; Y = lo, A = hi
-                PHA
-                TYA
-                TAX                     ; X = lo
-                PLA
-                TAY                     ; Y = hi
-+               JMP TIMEOUT
+                JMP TIMEOUT
 
 ;------------------------------------------------------------------------
 ; USR(20),MASK[,T] - wait for any signal in MASK, for at most T jiffies.

@@ -257,19 +257,15 @@ SIGNAL_IRQ      PHP
 ; SLEEP - sleep the running task for a number of jiffies: a wait for
 ;       nothing, with a timeout. 0 jiffies just yields. 65535 ($FFFF)
 ;       sleeps for ever: only END_TASK ends it.
-; In:   A = jiffies hi, Y = jiffies lo   (note: hi in A, unlike TIMEOUT)
+; In:   A = jiffies hi, Y = jiffies lo
 ; Out:  A = TIMER_SIGNAL, or 0 for a yield
 ; Uses: A X Y
 ; Switches tasks: yes
 ; Note: ends with CLI
 ;------------------------------------------------------------------------
-SLEEP           PHA
-                TYA
-                TAX                     ; X = lo
-                PLA
-                TAY                     ; Y = hi
+SLEEP           CPY #$00
                 BNE +
-                TXA
+                TAX
                 BEQ ++                  ; 0: yield (A = 0)
 +               JSR TIMEOUT
                 LDA #TIMER_SIGNAL
@@ -282,7 +278,8 @@ SLEEP           PHA
 ;       ends the timeout: without TIMEOUT, they wait for ever.
 ;       Uses the task's sleep counter, which INT counts down, posting
 ;       TIMER_SIGNAL when it runs out.
-; In:   X = jiffies lo, Y = jiffies hi
+; In:   A = jiffies hi, Y = jiffies lo (as SLEEP, and as BASIC's GETADR
+;       returns them)
 ;       0      = run out at once: check, yield once, check again
 ;       $FFFF  = no timeout: wait for ever
 ; Out:  X = running task ID
@@ -291,13 +288,10 @@ SLEEP           PHA
 ;------------------------------------------------------------------------
 TIMEOUT         PHP
                 SEI
-                TYA
-                PHA                     ; hi
-                TXA                     ; lo
                 LDX TID
-                STA SLEEP0,X
-                PLA
                 STA SLEEP1,X
+                TYA
+                STA SLEEP0,X
                 LDA SIGNAL0,X           ; no timer signal left over
                 AND #$FF-TIMER_SIGNAL
                 STA SIGNAL0,X

@@ -89,7 +89,6 @@ SET_COOP        AND #MXCOOPS-1
 ; SET_QUANTUM - set a task's quantum: the jiffies it may run before a
 ;       task of equal priority in another co-op can take over. 0 = no
 ;       time limit. Takes effect from its next quantum.
-;       Not in the jump table yet.
 ; In:   A = quantum, Y = task ID
 ; Out:  -
 ; Uses: -
@@ -99,7 +98,6 @@ SET_QUANTUM     STA QUANTUM0,Y
 
 ;------------------------------------------------------------------------
 ; GET_QUANTUM - get a task's quantum.
-;       Not in the jump table yet.
 ; In:   X = task ID
 ; Out:  Y = quantum
 ; Uses: Y
@@ -441,7 +439,7 @@ QINDEX          AND #QSIZE-1
 ;       Waits until the queue has room for the length byte and the
 ;       message, then writes both and sends the owner QUEUE_SIGNAL
 ;       (rescheduling at once if it was waiting).
-;       Not in the jump table yet. Used by USR(30).
+;       Used by USR(30).
 ; In:   INDEX1 ($22/$23) = address of the message
 ;       Y = length (0-15), X = task ID of the queue's owner
 ; Out:  C clear: sent, Y = length
@@ -683,7 +681,7 @@ DQ_COPY         JSR FORBID              ; DEQUEUE_L and SCRATCH are shared
 ; DEQUEUE - read the next message from the running task's own queue,
 ;       waiting until there is one, or the timeout set by TIMEOUT
 ;       runs out.
-;       Not in the jump table yet. USR(31) uses DQ_WAIT and DQ_COPY.
+;       USR(31) uses DQ_WAIT and DQ_COPY instead.
 ; In:   INDEX1 ($22/$23) = where to put the message (room for 15 bytes)
 ; Out:  Y = message length (0-15), C clear
 ;       C set: the timeout ran out first, nothing read, Y = $FF
@@ -881,6 +879,26 @@ FORKED          RTS                     ; FORK's new task starts here
 ; Uses: Y
 ;------------------------------------------------------------------------
 GET_TID         LDY TID
+                RTS
+
+;------------------------------------------------------------------------
+; GET_VERSION - get the API version: major * 100 + minor (100 = 1.0),
+;       the same number as USR(0).
+; In:   -
+; Out:  Y = API version
+; Uses: Y
+;------------------------------------------------------------------------
+GET_VERSION     LDY #API_VERSION
+                RTS
+
+;------------------------------------------------------------------------
+; GET_MAXTASKS - get the number of task slots, the same as USR(6):
+;       task IDs are 0 to this - 1.
+; In:   -
+; Out:  Y = number of task slots
+; Uses: Y
+;------------------------------------------------------------------------
+GET_MAXTASKS    LDY MAX_TASKS
                 RTS
 
 

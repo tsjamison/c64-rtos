@@ -31,7 +31,12 @@
 280 n$="signal irq keeps irqs masked":ok=(peek(mb+30)and 4)=4:gosub 9000
 290 wa=mb+31:gosub 9400:n$="signal irq wakes a waiting task"
 295 ok=peek(wa)=1:gosub 9000:q=usr(3),c
-300 f=usr(10):g=usr(11):poke mb+23,0:sys 40576
+296 sys 40768:n$="version"+str$(peek(mb+32))+", tasks"+str$(peek(mb+33))
+297 ok=peek(mb+32)=100 and peek(mb+33)=mt:gosub 9000:q=mb+34:r=mb+38
+298 n$="enqueue to own queue: c clear":ok=peek(q)=0 and peek(q+1)=2:gosub 9000
+299 ok=peek(r)=0 and peek(r+1)=2 and peek(q+2)=79 and peek(q+3)=75
+300 n$="dequeue reads it back":gosub 9000
+301 f=usr(10):g=usr(11):poke mb+23,0:sys 40576
 310 n$="fork with no free slot: carry set":ok=peek(mb+24)=1:gosub 9000
 320 n$="forked until full:"+str$(peek(mb+23)):ok=peek(mb+23)=mt-1:gosub 9000
 330 f2=usr(10):g=usr(11):n$="no forbid leak on failure":ok=f2=f:gosub 9000

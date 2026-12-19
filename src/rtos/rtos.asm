@@ -88,41 +88,54 @@ NO_TASK         = $FF           ; NTID value when the scheduler found no task
 ;------------------------------------------------------------------------
                 .cerror * != RTOS_INIT, "jump table moved: RTOS_INIT"
                 JMP INITIALIZE
-                .cerror * != RTOS_FORBID, "jump table moved: RTOS_FORBID"
-                JMP FORBID
-                .cerror * != RTOS_PERMIT, "jump table moved: RTOS_PERMIT"
-                JMP PERMIT
+                .cerror * != RTOS_VERSION, "jump table moved: RTOS_VERSION"
+                JMP GET_VERSION
+                .cerror * != RTOS_GETTID, "jump table moved: RTOS_GETTID"
+                JMP GET_TID
                 .cerror * != RTOS_FORK, "jump table moved: RTOS_FORK"
                 JMP FORK
                 .cerror * != RTOS_ADDTASK, "jump table moved: RTOS_ADDTASK"
                 JMP ADD_TASK
                 .cerror * != RTOS_ENDTASK, "jump table moved: RTOS_ENDTASK"
                 JMP END_TASK
-                .cerror * != RTOS_SETPRI, "jump table moved: RTOS_SETPRI"
-                JMP SET_PRI
+                .cerror * != RTOS_JOIN, "jump table moved: RTOS_JOIN"
+                JMP JOIN
+                .cerror * != RTOS_GETSTATE, "jump table moved: RTOS_GETSTATE"
+                JMP GET_STATE
+                .cerror * != RTOS_MAXTASKS, "jump table moved: RTOS_MAXTASKS"
+                JMP GET_MAXTASKS
+                .cerror * != RTOS_FORBID, "jump table moved: RTOS_FORBID"
+                JMP FORBID
+                .cerror * != RTOS_PERMIT, "jump table moved: RTOS_PERMIT"
+                JMP PERMIT
                 .cerror * != RTOS_GETPRI, "jump table moved: RTOS_GETPRI"
                 JMP GET_PRI
-                .cerror * != RTOS_SETCOOP, "jump table moved: RTOS_SETCOOP"
-                JMP SET_COOP
+                .cerror * != RTOS_SETPRI, "jump table moved: RTOS_SETPRI"
+                JMP SET_PRI
                 .cerror * != RTOS_GETCOOP, "jump table moved: RTOS_GETCOOP"
                 JMP GET_COOP
+                .cerror * != RTOS_SETCOOP, "jump table moved: RTOS_SETCOOP"
+                JMP SET_COOP
+                .cerror * != RTOS_GETQUANTUM, "jump table moved: RTOS_GETQUANTUM"
+                JMP GET_QUANTUM
+                .cerror * != RTOS_SETQUANTUM, "jump table moved: RTOS_SETQUANTUM"
+                JMP SET_QUANTUM
                 .cerror * != RTOS_WAIT, "jump table moved: RTOS_WAIT"
                 JMP WAIT
                 .cerror * != RTOS_SIGNAL, "jump table moved: RTOS_SIGNAL"
                 JMP SIGNAL
+                .cerror * != RTOS_SIGNALIRQ, "jump table moved: RTOS_SIGNALIRQ"
+                JMP SIGNAL_IRQ
                 .cerror * != RTOS_SLEEP, "jump table moved: RTOS_SLEEP"
                 JMP SLEEP
                 .cerror * != RTOS_WAITMEM, "jump table moved: RTOS_WAITMEM"
                 JMP WAIT_MEMORY
-                .cerror * != RTOS_GETTID, "jump table moved: RTOS_GETTID"
-                JMP GET_TID
-                .cerror * != RTOS_SIGNALIRQ, "jump table moved: RTOS_SIGNALIRQ"
-                JMP SIGNAL_IRQ
                 .cerror * != RTOS_TIMEOUT, "jump table moved: RTOS_TIMEOUT"
                 JMP TIMEOUT
-                .cerror * != RTOS_JOIN, "jump table moved: RTOS_JOIN"
-                JMP JOIN
-; Planned:      ENQUEUE, DEQUEUE
+                .cerror * != RTOS_ENQUEUE, "jump table moved: RTOS_ENQUEUE"
+                JMP ENQUEUE
+                .cerror * != RTOS_DEQUEUE, "jump table moved: RTOS_DEQUEUE"
+                JMP DEQUEUE
 
 
 ;------------------------------------------------------------------------

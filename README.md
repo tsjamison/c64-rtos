@@ -230,7 +230,7 @@ When the time runs out, the call checks once more before it gives up, so a signa
 
 Because the timeout is read as ",T" after the call, put a USR call that takes one at the end of a PRINT list, or in its own assignment: `print usr(31),x` reads x as the timeout.
 
-Machine code sets a timeout by calling TIMEOUT (`$C030`, A = jiffies hi, Y = jiffies lo, the same as SLEEP) just before WAIT, WAIT_MEMORY, ENQUEUE, DEQUEUE or JOIN (`$C033`, Y = task). They return 0 (WAIT, and Y from WAIT_MEMORY) or carry set (ENQUEUE, DEQUEUE, JOIN) on a timeout.
+Machine code sets a timeout by calling TIMEOUT (`$C042`, A = jiffies hi, Y = jiffies lo, the same as SLEEP) just before WAIT, WAIT_MEMORY, ENQUEUE, DEQUEUE or JOIN (see Machine-language API). They return 0 (WAIT, and Y from WAIT_MEMORY) or carry set (ENQUEUE, DEQUEUE, JOIN) on a timeout.
 
 ### USR(20),MASK[,T] - Wait
 This function will cause the current task to suspend waiting for
@@ -346,6 +346,40 @@ a$=usr(31):b$=usr(31)
 ```
 a$ will have "hello", and b$ will have "world!"
 
+## Machine-language API
+
+Machine code calls the RTOS through a jump table at `$C000`, in the same order as the BASIC USR() functions, with the machine-code-only entries beside their BASIC relatives. `src/rtos/jumptable.inc` defines the addresses: include it rather than copying them. Machine-language tasks must live in memory that is not swapped per task: above a lowered MEMSIZ (the top of BASIC), as the tests do with `$9E00-$9FFF`.
+
+| Entry           | Address | BASIC     | In | Out |
+| -----           | ------- | -----     | -- | --- |
+| RTOS_INIT       | `$C000` | SYS 49152 | | |
+| RTOS_VERSION    | `$C003` | USR(0)    | | Y = API version |
+| RTOS_GETTID     | `$C006` | USR(1)    | | Y = running task |
+| RTOS_FORK       | `$C009` | USR(2)    | | C clear: Y = new task in the parent, `$FF` in the child; C set: no free slot |
+| RTOS_ADDTASK    | `$C00C` |           | A = start lo, Y = start hi | C clear: Y = new task; C set: no free slot. The task's final RTS ends it, with A as its exit code |
+| RTOS_ENDTASK    | `$C00F` | USR(3)    | A = exit code, Y = task | C set: not a task ID. Doesn't return if Y is the running task |
+| RTOS_JOIN       | `$C012` | USR(4)    | Y = task | C clear: A = exit code; C set: A = `$FE` timed out, `$FF` bad task |
+| RTOS_GETSTATE   | `$C015` | USR(5)    | X = task | Y = state |
+| RTOS_MAXTASKS   | `$C018` | USR(6)    | | Y = number of task slots |
+| RTOS_FORBID     | `$C01B` | USR(10)   | | |
+| RTOS_PERMIT     | `$C01E` | USR(11)   | | (leaves the I flag as it was) |
+| RTOS_GETPRI     | `$C021` | USR(12)   | X = task | Y = priority |
+| RTOS_SETPRI     | `$C024` | USR(12)   | A = priority, Y = task | |
+| RTOS_GETCOOP    | `$C027` | USR(13)   | X = task | Y = co-op |
+| RTOS_SETCOOP    | `$C02A` | USR(13)   | A = co-op, Y = task | |
+| RTOS_GETQUANTUM | `$C02D` | USR(14)   | X = task | Y = quantum |
+| RTOS_SETQUANTUM | `$C030` | USR(14)   | A = quantum, Y = task | |
+| RTOS_WAIT       | `$C033` | USR(20)   | A = signal mask | A = signals that woke it, 0 on a timeout |
+| RTOS_SIGNAL     | `$C036` | USR(21)   | A = signals, Y = task | A = the task's signal set |
+| RTOS_SIGNALIRQ  | `$C039` |           | A = signals, Y = task | A = the task's signal set. Never switches tasks: for interrupt handlers |
+| RTOS_SLEEP      | `$C03C` | USR(22)   | A = jiffies hi, Y = lo | A = 64, or 0 for a yield |
+| RTOS_WAITMEM    | `$C03F` | USR(23)   | `$14/$15` = address, `$49` = AND, `$4A` = EOR | Y = the match, 0 on a timeout |
+| RTOS_TIMEOUT    | `$C042` | ,T | A = jiffies hi, Y = lo | sets the timeout for the next wait |
+| RTOS_ENQUEUE    | `$C045` | USR(30)   | `$22/$23` = message, Y = length 0-15, X = task | C clear: Y = length; C set: not sent |
+| RTOS_DEQUEUE    | `$C048` | USR(31)   | `$22/$23` = 15-byte buffer | C clear: Y = length; C set: timed out |
+
+Routines that can switch tasks (FORK, ADDTASK, ENDTASK, JOIN, WAIT, SIGNAL, SLEEP, WAITMEM, ENQUEUE, DEQUEUE) must be called with IRQs enabled, and never from an interrupt handler. The comments in `src/rtos/api.asm` give each routine's registers in full.
+
 ## Notes
 
 Some parameters are checked and give ?ILLEGAL QUANTITY ERROR when out of range: the USR number (0-31, and the free numbers in between), task IDs (0 to USR(6)-1) for USR(3), USR(12), USR(13), USR(21), USR(30), USR(5) and USR(14), co-op numbers (0-15) and USR(30) message lengths (0-15). Other values, such as priorities and signal masks, are not checked.
@@ -394,7 +428,7 @@ Task 0 forks first, then sets the new task's priority and co-op. A new task star
 ## Planned features
 
 ### Features planned for 1st release v1.0:
-* Standardize Assembly-Language API (Jump Table)
+* Freeze the Assembly-Language API (Jump Table) register conventions
 * Create Assembly-language demos to demonstrate Assembly/BASIC multitasking interopability
 
 ### Open Questions for v1.0:

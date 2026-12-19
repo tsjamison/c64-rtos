@@ -86,3 +86,37 @@ sig_t           LDY MB+29
                 STA MB+30
                 RTS
                 .cerror * > $9F00, "sig_t runs into the mailbox"
+
+; SYS 40768: VERSION and MAXTASKS into MB+32/33; ENQUEUE "OK" to our
+; own queue (MB+34 = carry, MB+35 = Y), then DEQUEUE it to MB+36/37
+; (MB+38 = carry, MB+39 = Y = length)
+INDEX1          = $22
+                * = $9F40
+q_t             JSR RTOS_VERSION
+                STY MB+32
+                JSR RTOS_MAXTASKS
+                STY MB+33
+                LDA #<msg
+                STA INDEX1
+                LDA #>msg
+                STA INDEX1+1
+                JSR RTOS_GETTID
+                TYA
+                TAX                     ; X = our own task ID
+                LDY #2
+                JSR RTOS_ENQUEUE
+                LDA #0
+                ROL
+                STA MB+34
+                STY MB+35
+                LDA #<(MB+36)
+                STA INDEX1
+                LDA #>(MB+36)
+                STA INDEX1+1
+                JSR RTOS_DEQUEUE
+                LDA #0
+                ROL
+                STA MB+38
+                STY MB+39
+                RTS
+msg             .text "OK"

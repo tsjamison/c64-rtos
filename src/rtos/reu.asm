@@ -154,10 +154,6 @@ _xfer           STX REU_REUBASE+2
                 RTS
 
 
-; @todo Identify global memory that shouldn't be affected by SAVE/LOAD,
-; such as the time and the cursor position
-
-
 ;------------------------------------------------------------------------
 ; GLOBALS - the parts of $0002-$03FF that all tasks share. Every other
 ;       byte there is private to a task and swapped with it; these are

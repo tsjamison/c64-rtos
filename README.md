@@ -430,11 +430,7 @@ Task 0 forks first, then sets the new task's priority and co-op. A new task star
 ## Planned features
 
 ### Features planned for 1st release v1.0:
-* Freeze the Assembly-Language API (Jump Table) register conventions
 * Create Assembly-language demos to demonstrate Assembly/BASIC multitasking interopability
-
-### Open Questions for v1.0:
-* Should other data currently stored in the REU per task be global in addition to TI/TI$ and keyboard buffer?
 
 ### Features not planned, but considered:
 * Tasks may share BASIC Banks with other tasks

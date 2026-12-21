@@ -70,12 +70,12 @@ QMSGMAX         = QSIZE-1       ; longest message: a length byte + 15 bytes
 
 ; Task states
 TS_INVALID      = 0
-TS_ADDED        = 1             ; defined but not used yet
+
 TS_RUN          = 2
 TS_READY        = 3
 TS_WAIT         = 4
-TS_EXCEPT       = 5             ; defined but not used yet
-TS_REMOVED      = 6             ; defined but not used yet
+
+
 TS_COOPTED      = 7             ; not stored: GET_STATE works these two out
 TS_PREEMPT      = 8             ; from COOP_OWNER for USR(5)
 
@@ -349,10 +349,6 @@ GONE_HOOK       LDA PENDING
 ; Uses: A X Y   (restored by the KERNAL's exit code)
 ;------------------------------------------------------------------------
 INT
-; @todo Before checking if TS is Permitted:
-; @todo Update Timer / Input Devices
-; @todo Update Quantum
-
 ; Save POKER in INT-only scratch bytes. XFER_RET holds the
 ; XFER_BASIC_XY return address and must not be touched here.
                 LDA POKER+0
@@ -482,7 +478,7 @@ _chain          JMP (OLD_IRQ)
 ;------------------------------------------------------------------------
 ; Strings
 ;------------------------------------------------------------------------
-VERSION         .null "C64 RTOS V0.9 COPYRIGHT 2026 TIM JAMISON"
+VERSION         .null "C64 RTOS V1.0 COPYRIGHT 2026 TIM JAMISON"
 REU_REQ         .null "REU REQUIRED. RTOS NOT INSTALLED.", 13
 REU_BANKS       .null "REU BANKS FOUND: "
 MAXTASK         .null 13, "TASKS AVAILABLE: "

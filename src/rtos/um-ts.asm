@@ -49,8 +49,6 @@ UM_TS_PROC      TSX
 ;   KERNAL pushes A, X, Y and checks the B flag in the saved P:
 ;   JMP ($0316) if set (BRK instruction), JMP ($0314) if clear (IRQ)
 
-; @todo - Decide if/how to utilise BRK
-
 ;------------------------------------------------------------------------
 ; UM_TS - the scheduler. Entered with an interrupt frame on the stack:
 ;       from INT on an IRQ (normally once a jiffy) while the running

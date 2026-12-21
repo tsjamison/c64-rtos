@@ -388,7 +388,7 @@ Some parameters are checked and give ?ILLEGAL QUANTITY ERROR when out of range: 
 Not every possible situation has been tested.
 Requires an REU. Each task uses one 64KB REU bank, up to 16 tasks: a 1MB or larger REU gives 16 tasks, 512KB gives 8, 256KB gives 4 and 128KB gives 2.
 
-I/O isn't protected. Each task keeps its own output state.
+I/O isn't protected (see Known limitations). Each task keeps its own output state.
 The keyboard is shared: any task can read it, so a program should have only one task reading it at a time.
 
 Each task has its own copy of zero page, the stack, $0200-$03FF, its variables and its strings, except for the jiffy clock and the keyboard (see below). The BASIC program text, screen RAM and memory above $A000 are shared. This has some side effects:
@@ -404,9 +404,14 @@ Each task has its own copy of zero page, the stack, $0200-$03FF, its variables a
 * A task switch saves a task's variables (VARTAB-STREND) and strings (FRETOP-MEMSIZ), plus 256 bytes below FRETOP, so that a temporary string BASIC is printing (or using as a file name) when a switch happens survives. Bigger string space means slower task switches.
 * WAITM reads its address every jiffy. Avoid registers that change when read, such as the CIA interrupt register at $DC0D.
 
+### Known limitations
+
+* **IRQ vector per task.** The KERNAL vectors ($0314-$0333), the IRQ vector at $0314-$0315 included, are part of each task's saved memory. A program that installs its own IRQ handler while tasks are running (for a raster effect, say) changes the vector only in its own task: it changes back whenever another task runs, so the handler only runs while that task does. Install an IRQ handler before SYS 49152 instead: the RTOS keeps the old vector and chains to it on every IRQ, whichever task is running. The handler must be in memory that is not swapped per task (above a lowered MEMSIZ), and it should wake tasks with SIGNAL_IRQ, not SIGNAL.
+* **Round-robin order.** Among tasks of the same priority, the scheduler takes the task that comes next after the running one in task order. When a higher-priority task wakes up and sleeps again often, for example polling with `USR(22),1`, the same lower-priority task gets the CPU every time it sleeps, and other tasks at that priority can starve. Have the higher-priority task wait for a signal or a message instead of polling, or poll less often.
+* **Serial bus.** Disk and printer I/O isn't locked. If two tasks use the serial bus at once, a task switch in the middle of a transfer mixes them up. Keep disk and printer I/O in one task, or wrap it in USR(10) and USR(11) (FORBID and PERMIT). Open files are per task too: a file opened in one task can't be used by another.
+* **Screen editor.** The screen is shared, but each task keeps its own cursor and screen line links ($D9-$F2). When one task scrolls the screen, the other tasks' line links are out of date, which can upset INPUT and line editing in those tasks. Let one task scroll and use INPUT; other tasks can print at fixed places on the screen (with {home} and cursor moves, or POKE to screen memory).
+
 The border color reflects which current task is running. When no task is ready to run, the border cycles through colors on every pass of the scheduler's idle loop, so idle time shows as stripes in the border.
-
-
 
 ## Demos
 

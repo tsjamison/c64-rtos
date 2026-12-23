@@ -1,15 +1,15 @@
 ;========================================================================
-; test.asm - assembly-language test of the RTOS jump table
+; twotasks.asm - assembly-language example
 ;
 ; Load and run (the NEWs reset BASIC's pointers after each ,8,1 load):
-;   LOAD"RTOS",8,1 : NEW : LOAD"TEST",8,1 : NEW : SYS 32768
+;   LOAD"RTOS",8,1 : NEW : LOAD"TWOTASKS",8,1 : NEW : SYS 32768
 ; (type each command on its own line)
 ; Task 0 counts at the top-left of the screen every 300 jiffies (5 s);
 ; task 1 counts in the next character every 60 jiffies (1 s).
-; Build:    64tass -o test.prg test.asm
+; Build:    64tass -o twotasks.prg twotasks.asm
 ;========================================================================
 
-                .include "rtos/jumptable.inc"
+                .include "../src/rtos/jumptable.inc"
 
 SCREEN          = $0400         ; screen RAM
 

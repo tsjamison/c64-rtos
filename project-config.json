@@ -4,15 +4,13 @@
     "toolkit": "basic",
     "sources": [
         "src/rtos/api.asm",
-        "src/basic.asm",
-        "src/samples/demo.bas",
-        "src/samples/music.bas",
-        "src/sprite.bas",
+        "examples/demo.bas",
+        "examples/music.bas",
         "src/rtos/basicapi.asm",
         "src/rtos/jumptable.inc",
         "src/rtos/reu.asm",
         "src/rtos/rtos.asm",
-        "src/test.asm",
+        "examples/twotasks.asm",
         "src/rtos/um-ts.asm"
     ],
     "build": "debug",

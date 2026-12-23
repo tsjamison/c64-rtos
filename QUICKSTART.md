@@ -2,7 +2,7 @@
 
 > **Flashing colours.** The border changes colour on every task switch and shows fast-moving stripes when all tasks are idle. `demo1` also flashes the whole background. Read the [photosensitive seizure warning](photosensitive-seizure-warning.md) before you run anything.
 
-You need the [VICE](https://vice-emu.sourceforge.io/) emulator (`x64sc`) and `c64-rtos-v1.0-20261220.d64`. To build assembly programs you also need [64tass](https://sourceforge.net/projects/tass64/).
+You need the [VICE](https://vice-emu.sourceforge.io/) emulator (`x64sc`) and the RTOS disk, `c64-rtos-v1.0-20261220.d64`. Download the disk from the [releases page](https://github.com/tsjamison/c64-rtos/releases) and put it in the project folder. To build assembly programs you also need [64tass](https://sourceforge.net/projects/tass64/).
 
 ## 1. Turn on the REU
 
@@ -31,12 +31,12 @@ Next, try `demo4` (needs a joystick in port 2; its border stays mostly still) or
 
 ## 3. Build an assembly program
 
-`src/test.asm` starts a second task, and each task counts in its own character at the top left of the screen. From the project folder, assemble it and add it to a **copy** of the disk (`c1541` comes with VICE):
+`examples/twotasks.asm` starts a second task, and each task counts in its own character at the top left of the screen. From the project folder, assemble it and add it to a **copy** of the disk (`c1541` comes with VICE):
 
 ```
-64tass -o test.prg src/test.asm
+64tass -o twotasks.prg examples/twotasks.asm
 cp c64-rtos-v1.0-20261220.d64 my.d64
-c1541 -attach my.d64 -write test.prg test
+c1541 -attach my.d64 -write twotasks.prg twotasks
 ```
 
 On Windows, use `copy` instead of `cp`. Attach `my.d64`, then type these one at a time:
@@ -44,7 +44,7 @@ On Windows, use `copy` instead of `cp`. Attach `my.d64`, then type these one at 
 ```
 load"rtos",8,1
 new
-load"test",8,1
+load"twotasks",8,1
 new
 sys 32768
 ```

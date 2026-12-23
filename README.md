@@ -418,8 +418,8 @@ The border color reflects which current task is running. When no task is ready t
 ```basic
 10 sys 49152
 20 t=usr(2)
-30 if t=0 then z=usr(12),1,1:x=usr(13),1,1
-40 if t=0 then 40
+30 if t<>255 then z=usr(12),t,1:x=usr(13),t,1
+40 if t<>255 then 40
 50 d=usr(23)56320,31,31-j
 60 j=31-peek(56320) and 31
 70 printd,j

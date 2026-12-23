@@ -1,7 +1,9 @@
 ;========================================================================
 ; test.asm - assembly-language test of the RTOS jump table
 ;
-; Load the RTOS first, then this program, and SYS 32768.
+; Load and run (the NEWs reset BASIC's pointers after each ,8,1 load):
+;   LOAD"RTOS",8,1 : NEW : LOAD"TEST",8,1 : NEW : SYS 32768
+; (type each command on its own line)
 ; Task 0 counts at the top-left of the screen every 300 jiffies (5 s);
 ; task 1 counts in the next character every 60 jiffies (1 s).
 ; Build:    64tass -o test.prg test.asm
@@ -15,8 +17,8 @@ SCREEN          = $0400         ; screen RAM
                 * = $8000       ; SYS 32768
 
                 JSR RTOS_INIT
-                JSR RTOS_FORK           ; Y = task ID
-                CPY #$01
+                JSR RTOS_FORK           ; A = new task's ID, or $FF in the new task
+                CMP #$FF
                 BEQ _task1
 
 ; Task 0 (and any task other than 1)

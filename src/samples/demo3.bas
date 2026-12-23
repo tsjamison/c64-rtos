@@ -16,10 +16,13 @@
    80 poke 32768,1
    90 t=usr(2): rem start animate
    95 if t=255 then 1000
+   97 z=usr(13),t,t: rem own co-op
   100 t=usr(2): rem start clock
   105 if t=255 then 2000
+  107 z=usr(13),t,t
   110 t=usr(2): rem start keyboard
   115 if t=255 then 3000
+  117 z=usr(13),t,t
   120 rem main task does nothing
   130 if peek(32768) = 0 then 160
   140 z=usr(22),1

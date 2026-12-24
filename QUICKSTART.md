@@ -29,6 +29,29 @@ If you see `reu required. rtos not installed.`, go back to step 1. To stop, rese
 
 Next, try `demo4` (needs a joystick in port 2; its border stays mostly still) or `demo` (a live table of all tasks).
 
+### Try this: watch the tasks start
+
+The order in which the lines first appear shows the scheduler at work. It is easier to see with 16 tasks, which need a 1MB REU: set the size to 1024KB in step 1, or use `-reusize 1024`. With 512KB, the demo stops with `?out of memory error in 110`.
+
+You need a `demo2` that starts with line 0, `n=8`. Load it, but before you type `run`, change the number of tasks:
+
+```
+0 n=16
+```
+
+The first few lines appear at the top, and the rest fill in downwards in bursts, with the last four together at the end. It takes a few seconds before all 16 are running.
+
+Now reset, load the demo again and make the same change, but also swap line 180 for line 200:
+
+```
+180 rem
+200 if t=0 then for i=n-1 to 1 step -1:z=usr(13),i,i:next
+```
+
+This time lines in the middle and at the bottom appear early, and some near the top are among the last.
+
+Both lines do the same job in a different order. New tasks share task 0's co-op, so they can't run until task 0 moves each one to a co-op of its own with `usr(13)`. Line 180 moves task 1 first, and line 200 moves the highest-numbered task first. A task that has been moved can run at once, so it starts taking turns with task 0 while task 0 is still moving the others. Once every task has its own co-op, they all take equal turns and both versions behave the same.
+
 ## 3. Build an assembly program
 
 `examples/twotasks.asm` starts a second task, and each task counts in its own character at the top left of the screen. From the project folder, assemble it and add it to a **copy** of the disk (`c1541` comes with VICE):

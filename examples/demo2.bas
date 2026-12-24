@@ -1,4 +1,4 @@
-0 n=16: rem set number of tasks to run
+0 n=8: rem set number of tasks to run
 10 if z=0 then z=1:print "loading rtos":load"rtos",8,1
 20 print "{clr}{18 down}"
 30 sys 49152:rem initialize rtos

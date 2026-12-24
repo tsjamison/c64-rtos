@@ -12,7 +12,6 @@
 60 t=usr(2):rem fork
 70 if t=255 then 2000:rem new task goto 2000
 80 rem original task continues here
-90 remp=usr(12),t,1:rem set task 1 to priority 1
 
 1000 rem ===========================
 1001 rem ---==* task 0 *==---

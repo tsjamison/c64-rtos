@@ -1,7 +1,7 @@
 # c64-rtos
 Multitasking library module for Commodore 64 8-bit computer, inspired by FreeRTOS and Amiga OS.
 
-Version 1.0 Preview 2026-12/20
+Version 1.0 Preview 2026-12/24
 
 ## Description
 
@@ -435,7 +435,6 @@ Task 0 forks first, then sets the new task's priority and co-op. A new task star
 ### Features planned for 1st release v1.0:
 * Create Assembly-language demos to demonstrate Assembly/BASIC multitasking interopability
 * Create better more interesting demos
-* Create a tutorial
 
 ### Features not planned, but considered:
 * Tasks may share BASIC Banks with other tasks

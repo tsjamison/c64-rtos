@@ -1,4 +1,4 @@
-10 rem ---==* joystick demo *==---
+10 rem ---==* joystick example *==---
 11 rem this demonstrates waitm
 12 rem it waits for the joystick
 13 rem to change then returns
@@ -6,7 +6,7 @@
 15 rem this loops forever
 20 rem ===========================
 21 rem load rtos
-30 ifz=0thenz=1:load"rtos",8,1
+30 if z=0 then z=1:print "loading rtos":load"rtos",8,1
 40 sys 49152
 50 rem ===========================
 51 rem fork a new task

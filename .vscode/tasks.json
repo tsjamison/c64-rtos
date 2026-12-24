@@ -1,14 +1,22 @@
 {
-    "version": "2.0.0",
-    "tasks": [
-        {
-            "type": "vs64",
-            "action": "build",
-            "group": {
-                "kind": "build",
-                "isDefault": true
-            },
-            "label": "build project"
-        }
-    ]
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Build Active BASIC File",
+      "type": "shell",
+      "command": "petcat",
+      "args": [
+        "-w2",
+        "-o",
+        "${workspaceFolder}/build/${fileBasenameNoExtension}.prg",
+        "--",
+        "${file}"
+      ],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    }
+  ]
 }

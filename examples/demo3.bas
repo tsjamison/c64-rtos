@@ -8,7 +8,7 @@
    23 rem commodore 64 basic that has been
    24 rem extended to support pre-emptive
    25 rem multi-tasking?
-   30 if z=0 then z=1:load"rtos",8,1
+   30 if z=0 then z=1:print "loading rtos":load"rtos",8,1
    50 sys 49152
    55 print chr$(147);
    60 print "multi-tasking demo"
@@ -50,7 +50,7 @@
  2040 t=0
  2050 if peek(32768) = 0 then 2110
  2060 t=t+1
- 2080 print"{home}{down}{down}{down}seconds:"; t
+ 2080 print"{home}{3 down}seconds:"; t
  2090 z=usr(22),60
  2100 goto 2050
  2110 z=usr(3)

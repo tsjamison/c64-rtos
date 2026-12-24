@@ -2,7 +2,7 @@
 
 > **Flashing colours.** The border changes colour on every task switch and shows fast-moving stripes when all tasks are idle. `demo1` also flashes the whole background. Read the [photosensitive seizure warning](photosensitive-seizure-warning.md) before you run anything.
 
-You need the [VICE](https://vice-emu.sourceforge.io/) emulator (`x64sc`) and the RTOS disk, `c64-rtos-v1.0-20261220.d64`. Download the disk from the [releases page](https://github.com/tsjamison/c64-rtos/releases) and put it in the project folder. To build assembly programs you also need [64tass](https://sourceforge.net/projects/tass64/).
+You need the [VICE](https://vice-emu.sourceforge.io/) emulator (`x64sc`) and the RTOS disk, `c64-rtos-v1.0-20261224.d64`. Download the disk from the [releases page](https://github.com/tsjamison/c64-rtos/releases) and put it in the project folder. To build assembly programs you also need [64tass](https://sourceforge.net/projects/tass64/).
 
 ## 1. Turn on the REU
 
@@ -11,7 +11,7 @@ The RTOS keeps each task in its own 64KB bank of a RAM Expansion Unit (REU). A 5
 In VICE, open **Preferences > Settings > Cartridges > RAM Expansion Module**, enable it and set the size to 512KB or more. Or start VICE from a command line in the project folder, which also puts the disk in drive 8:
 
 ```
-x64sc -reu -reusize 512 -8 c64-rtos-v1.0-20261220.d64
+x64sc -reu -reusize 512 -8 c64-rtos-v1.0-20261224.d64
 ```
 
 ## 2. Run a demo
@@ -33,7 +33,7 @@ Next, try `demo4` (needs a joystick in port 2; its border stays mostly still) or
 
 The order in which the lines first appear shows the scheduler at work. It is easier to see with 16 tasks, which need a 1MB REU: set the size to 1024KB in step 1, or use `-reusize 1024`. With 512KB, the demo stops with `?out of memory error in 110`.
 
-You need a `demo2` that starts with line 0, `n=8`. Load it, but before you type `run`, change the number of tasks:
+Line 0 of `demo2` sets the number of tasks. Load the demo, but before you type `run`, change it:
 
 ```
 0 n=16
@@ -58,7 +58,7 @@ Both lines do the same job in a different order. New tasks share task 0's co-op,
 
 ```
 64tass -o twotasks.prg examples/twotasks.asm
-cp c64-rtos-v1.0-20261220.d64 my.d64
+cp c64-rtos-v1.0-20261224.d64 my.d64
 c1541 -attach my.d64 -write twotasks.prg twotasks
 ```
 

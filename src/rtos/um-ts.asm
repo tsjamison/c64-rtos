@@ -101,7 +101,7 @@ UM_TS
                 LDA #$00                ; any switch INT put off is being
                 STA PENDING             ; made now
 
-_loop           LDA #NO_TASK
+_loop           LDA #RTOS_NO_TASK
                 STA NTID
                 LDA #$00
                 STA MXPRI
@@ -114,12 +114,12 @@ _loop           LDA #NO_TASK
 -               DEY
                 BMI _current
                 LDA TASK_STATE0,Y
-                CMP #TS_WAIT
+                CMP #RTOS_TS_WAIT
                 BNE -
                 LDA WAIT0,Y
                 AND SIGNAL0,Y
                 BEQ -
-                LDA #TS_READY
+                LDA #RTOS_TS_READY
                 STA TASK_STATE0,Y
                 BNE -                   ; always taken
 
@@ -129,7 +129,7 @@ _loop           LDA #NO_TASK
 ; or wake-up, or not a candidate at all)
 _current        LDY TID
                 LDA TASK_STATE0,Y
-                CMP #TS_RUN
+                CMP #RTOS_TS_RUN
                 BNE _scan
                 JSR COOP_OK
                 BCS _scan               ; moved into a co-op another task holds
@@ -147,7 +147,7 @@ _keep           LDA #1
 ; Scan down from Y, wrapping, until back at TID (so TID+1 is last),
 ; for the highest-priority READY task that its co-op allows
 _scan           LDA TASK_STATE0,Y
-                CMP #TS_READY
+                CMP #RTOS_TS_READY
                 BNE _next
                 LDA PRI0,Y
                 CMP MXPRI
@@ -174,7 +174,7 @@ _next           DEY
                 BNE _scan
 
                 LDA NTID
-                CMP #NO_TASK
+                CMP #RTOS_NO_TASK
                 BNE _found
 
 ; No task selected to run: cycle the border colour on every pass, so
@@ -185,12 +185,12 @@ _next           DEY
 ; Update the task states of the running task and the new one.
 ; A pre-empted task goes back to READY but keeps its co-op.
 _found          LDA TASK_STATE0,Y
-                CMP #TS_RUN
+                CMP #RTOS_TS_RUN
                 BNE +
-                LDA #TS_READY
+                LDA #RTOS_TS_READY
                 STA TASK_STATE0,Y
 +               LDY NTID
-                LDA #TS_RUN
+                LDA #RTOS_TS_RUN
                 STA TASK_STATE0,Y
                 LDX COOP0,Y             ; new task takes its co-op
                 TYA

@@ -57,55 +57,32 @@ VIC_BKGND       = $D021         ; background colour
 ;------------------------------------------------------------------------
 ; RTOS limits
 ;------------------------------------------------------------------------
-MXTASKS         = 16            ; most tasks supported (one REU bank each)
-MXCOOPS         = 16            ; co-ops 0-15, one owner byte each
-DEF_QUANTUM     = 4             ; task 0's quantum in jiffies (as AmigaOS 2.0+);
-                                ; new tasks inherit their parent's
-QSIZE           = 16            ; bytes in each task's queue
-QMSGMAX         = QSIZE-1       ; longest message: a length byte + 15 bytes
+; RTOS_MXTASKS, RTOS_MXCOOPS, RTOS_DEF_QUANTUM, RTOS_QSIZE and RTOS_QMSGMAX are in c64rtos.inc,
+; with the task states, signals and other constants programs use.
+                .include "../../include/c64rtos.inc"
 
-                .cerror MXCOOPS & (MXCOOPS-1), "MXCOOPS must be a power of two (SET_COOP masks with it)"
-                .cerror QSIZE != 16, "QINDEX shifts the task ID left 4 times"
-                .cerror MXTASKS*QSIZE > 256, "QDATA0 is indexed with X"
+                .cerror RTOS_MXCOOPS & (RTOS_MXCOOPS-1), "RTOS_MXCOOPS must be a power of two (SET_COOP masks with it)"
+                .cerror RTOS_QSIZE != 16, "QINDEX shifts the task ID left 4 times"
+                .cerror RTOS_MXTASKS*RTOS_QSIZE > 256, "QDATA0 is indexed with X"
 
-; Task states
-TS_INVALID      = 0
-
-TS_RUN          = 2
-TS_READY        = 3
-TS_WAIT         = 4
-
-
-TS_COOPTED      = 7             ; not stored: GET_STATE works these two out
-TS_PREEMPT      = 8             ; from COOP_OWNER for USR(5)
-
-; Signal masks. $01, $02, $04 and $08 are for applications.
-JOIN_SIGNAL     = $80
-TIMER_SIGNAL    = $40
-WAITM_SIGNAL    = $20
-QUEUE_SIGNAL    = $10
+; RTOS_TS_COOPTED and RTOS_TS_PREEMPT are never stored: GET_STATE works them out
+; from COOP_OWNER.
 
 ; Status byte for the fake interrupt frames pushed to start a task
 ; switch: only the always-set bit 5, so I is clear and RTI re-enables IRQs.
 FAKE_P          = $20
 
-; USR(0) result: API version, major*100 + minor
-API_VERSION     = 100
-
 ; BASIC error number passed to ERROR in X
 ERR_OUT_OF_MEMORY = 16
 
 COOP_FREE       = $FF           ; COOP_OWNER value for a co-op nobody holds
-NO_TASK         = $FF           ; NTID value when the scheduler found no task
-
-                .include "jumptable.inc"
 
 
                 .cpu "6502"
                 * = $C000       ; RTOS code and data, loaded with SYS 49152
 
 ;------------------------------------------------------------------------
-; Jump table. Addresses are defined in jumptable.inc; each .cerror makes
+; Jump table. Addresses are defined in c64rtos.inc; each .cerror makes
 ; the build fail if an entry moves.
 ;------------------------------------------------------------------------
                 .cerror * != RTOS_INIT, "jump table moved: RTOS_INIT"
@@ -221,9 +198,9 @@ _installed
                 LDX SIZEL
                 BNE +
                 LDX #$FF                ; 256 or more banks
-+               CPX #MXTASKS
++               CPX #RTOS_MXTASKS
                 BCC +
-                LDX #MXTASKS
+                LDX #RTOS_MXTASKS
 +               STX MAX_TASKS
 
 
@@ -233,7 +210,7 @@ _installed
                 STA TID                 ; task 0 is running
                 LDY MAX_TASKS
                 DEY
--               STA TASK_STATE0,Y       ; TS_INVALID
+-               STA TASK_STATE0,Y  ; RTOS_TS_INVALID
                 STA PRI0,Y
                 STA COOP0,Y
                 STA WAIT0,Y
@@ -246,20 +223,20 @@ _installed
                 STA EXIT0,Y             ; never-used slots: exit code 0
                 DEY
                 BPL -
-                LDA #TS_RUN
+                LDA #RTOS_TS_RUN
                 STA TASK_STATE0
-                LDA #DEF_QUANTUM        ; task 0's quantum, and a full one
+                LDA #RTOS_DEF_QUANTUM   ; task 0's quantum, and a full one
                 STA QUANTUM0            ; to start with
                 STA ELAPSED
-                LDX #MXTASKS-1          ; no task is writing to a queue
-                LDA #NO_TASK            ; or joining another
+                LDX #RTOS_MXTASKS-1     ; no task is writing to a queue
+                LDA #RTOS_NO_TASK       ; or joining another
 -               STA NQ_TO0,X
                 STA JOIN0,X
                 DEX
                 BPL -
 
 ; All co-ops free, except co-op 0, held by running task 0
-                LDX #MXCOOPS-1
+                LDX #RTOS_MXCOOPS-1
                 LDA #COOP_FREE
 -               STA COOP_OWNER,X
                 DEX
@@ -341,7 +318,7 @@ GONE_HOOK       LDA PENDING
 ;       program adds (raster, CIA) also runs it, which shortens sleeps
 ;       and pre-empts more often.
 ;       Counts down sleep timers and tests WAITM addresses, posting
-;       TIMER_SIGNAL / WAITM_SIGNAL to tasks whose condition is met.
+;       RTOS_TIMER_SIGNAL / RTOS_WAITM_SIGNAL to tasks whose condition is met.
 ;       Then, unless task switching is forbidden, pushes a fake
 ;       interrupt frame so the KERNAL's RTI drops into UM_TS.
 ;       Exits through the previous IRQ handler (OLD_IRQ).
@@ -376,13 +353,13 @@ _task_loop
                 BNE _check_waitm
 
 ; SIGNAL task, because SLEEP timer just elapsed
-                LDA #TIMER_SIGNAL
+                LDA #RTOS_TIMER_SIGNAL
                 ORA SIGNAL0,X
                 STA SIGNAL0,X
 
 ; Is the task waiting on memory (WAITM)?
 _check_waitm    LDA WAIT0,X
-                AND #WAITM_SIGNAL
+                AND #RTOS_WAITM_SIGNAL
                 BEQ _next_task
 
 ; Test memory: (address EOR EORMSK) AND ANDMSK non-zero = done
@@ -401,7 +378,7 @@ _check_waitm    LDA WAIT0,X
                 STA WAITM0,X            ; result for WAIT_MEMORY / USR(23)
 
 ; Wait done, signal task
-                LDA #WAITM_SIGNAL
+                LDA #RTOS_WAITM_SIGNAL
                 ORA SIGNAL0,X
                 STA SIGNAL0,X
 
@@ -490,21 +467,21 @@ RTOS_INSTALLED  .null 13, "RTOS INSTALLED.", 13
 ; swapped to the REU. (UM_TS saves TS_ENABLE in FORBID0 itself.)
 ;------------------------------------------------------------------------
 TS_ENABLE       .byte ?         ; FORBID level of the running task, 0 = switching allowed
-MAX_TASKS       .byte ?         ; tasks available (REU banks, at most MXTASKS)
-SP0             .fill MXTASKS   ; saved stack pointer
-TASK_STATE0     .fill MXTASKS   ; TS_xxx
-PRI0            .fill MXTASKS   ; priority, higher runs first
-COOP0           .fill MXTASKS   ; co-op number, 0-15
-WAIT0           .fill MXTASKS   ; signals the task is waiting for, 0 = none
-SIGNAL0         .fill MXTASKS   ; signals received
-SLEEP0          .fill MXTASKS   ; sleep timer in jiffies, lo
-SLEEP1          .fill MXTASKS   ; sleep timer in jiffies, hi
-POKER0          .fill MXTASKS*2 ; WAITM address, 16 bits per task
-EORMSK0         .fill MXTASKS   ; WAITM EOR mask
-ANDMSK0         .fill MXTASKS   ; WAITM AND mask
-WAITM0          .fill MXTASKS   ; WAITM result
-FORBID0         .fill MXTASKS   ; saved TS_ENABLE (FORBID level)
-QUANTUM0        .fill MXTASKS   ; quantum in jiffies, 0 = no time limit
+MAX_TASKS       .byte ?    ; tasks available (REU banks, at most RTOS_MXTASKS)
+SP0             .fill RTOS_MXTASKS ; saved stack pointer
+TASK_STATE0     .fill RTOS_MXTASKS ; TS_xxx
+PRI0            .fill RTOS_MXTASKS ; priority, higher runs first
+COOP0           .fill RTOS_MXTASKS ; co-op number, 0-15
+WAIT0           .fill RTOS_MXTASKS ; signals the task is waiting for, 0 = none
+SIGNAL0         .fill RTOS_MXTASKS ; signals received
+SLEEP0          .fill RTOS_MXTASKS ; sleep timer in jiffies, lo
+SLEEP1          .fill RTOS_MXTASKS ; sleep timer in jiffies, hi
+POKER0          .fill RTOS_MXTASKS*2 ; WAITM address, 16 bits per task
+EORMSK0         .fill RTOS_MXTASKS ; WAITM EOR mask
+ANDMSK0         .fill RTOS_MXTASKS ; WAITM AND mask
+WAITM0          .fill RTOS_MXTASKS ; WAITM result
+FORBID0         .fill RTOS_MXTASKS ; saved TS_ENABLE (FORBID level)
+QUANTUM0        .fill RTOS_MXTASKS ; quantum in jiffies, 0 = no time limit
 
 TID             .byte ?         ; running task
 NTID            .byte ?         ; next task (scheduler, FORK)
@@ -515,15 +492,15 @@ ELAPSED         .byte ?         ; jiffies left in the running task's quantum
 PENDING         .byte ?         ; non-zero: INT put off a switch until the
                                 ;   next BASIC statement (GONE_HOOK)
 
-QHEAD0          .fill MXTASKS   ; queue: offset of the next byte to read, 0-15
-QLEN0           .fill MXTASKS   ; queue: bytes waiting, 0-16
-NQ_TO0          .fill MXTASKS   ; ENQUEUE: queue being written to, NO_TASK = none
-JOIN0           .fill MXTASKS   ; JOIN: task being joined, NO_TASK = none
-JCODE0          .fill MXTASKS   ; JOIN: exit code END_TASK hands the joiner
-EXIT0           .fill MXTASKS   ; exit code an ended task's slot keeps (0 if none)
-NQ_LEN0         .fill MXTASKS   ; ENQUEUE: message length
-NQ_ADRL0        .fill MXTASKS   ; ENQUEUE: address of the message, lo
-NQ_ADRH0        .fill MXTASKS   ;   and hi
+QHEAD0          .fill RTOS_MXTASKS ; queue: offset of the next byte to read, 0-15
+QLEN0           .fill RTOS_MXTASKS ; queue: bytes waiting, 0-16
+NQ_TO0          .fill RTOS_MXTASKS ; ENQUEUE: queue being written to, RTOS_NO_TASK = none
+JOIN0           .fill RTOS_MXTASKS ; JOIN: task being joined, RTOS_NO_TASK = none
+JCODE0          .fill RTOS_MXTASKS ; JOIN: exit code END_TASK hands the joiner
+EXIT0           .fill RTOS_MXTASKS ; exit code an ended task's slot keeps (0 if none)
+NQ_LEN0         .fill RTOS_MXTASKS ; ENQUEUE: message length
+NQ_ADRL0        .fill RTOS_MXTASKS ; ENQUEUE: address of the message, lo
+NQ_ADRH0        .fill RTOS_MXTASKS ;   and hi
 
                 .align 2        ; JMP (vector) must not sit at $xxFF (6502 bug)
 OLD_GONE        .word ?         ; previous IGONE vector, GONE_HOOK chains to it
@@ -542,7 +519,7 @@ ENQUEUE_L       .byte ?         ; NQ_WRITE scratch: length,
 ENQUEUE_T       .byte ?         ;   queue owner (FORBID held)
 DEQUEUE_L       .byte ?         ; DQ_COPY scratch: length (FORBID held)
 QWOKE           .byte ?         ; POST_WRITERS scratch (IRQs masked)
-COOP_OWNER      .fill MXCOOPS   ; task holding each co-op, COOP_FREE = free
+COOP_OWNER      .fill RTOS_MXCOOPS ; task holding each co-op, COOP_FREE = free
 
                 .align 2        ; JMP (vector) must not sit at $xxFF (6502 bug)
 XFER_RET        .word ?         ; where XFER_BASIC_XY returns to
@@ -552,7 +529,7 @@ INT_POKER       .word ?         ; INT scratch: saved POKER
 ; INITIALIZE, before the queues are reset.
 REU_BYTE        = QDATA0        ; REU_SIZE: the byte each transfer moves
 REU_SAVE        = QDATA0+1      ; REU_SIZE: byte 0 of banks 0, 1, 2, 4 ... 128
-QDATA0          .fill MXTASKS*QSIZE ; queue data, QSIZE bytes per task
+QDATA0          .fill RTOS_MXTASKS*RTOS_QSIZE ; queue data, RTOS_QSIZE bytes per task
 SIZEL           .byte ?         ; REU_SIZE: banks found, lo (INITIALIZE
 SIZEH           .byte ?         ;   reuses them on a second run), hi
 

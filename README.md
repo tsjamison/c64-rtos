@@ -121,14 +121,14 @@ Example:
 
 ### USR(5),TASK - Return task state of given TASK
 
-TS_INVALID = 0  
-TS_RUN     = 2  
-TS_READY   = 3  
-TS_WAIT    = 4  
-TS_COOPTED = 7  
-TS_PREEMPT = 8  
+RTOS_TS_INVALID = 0  
+RTOS_TS_RUN     = 2  
+RTOS_TS_READY   = 3  
+RTOS_TS_WAIT    = 4  
+RTOS_TS_COOPTED = 7  
+RTOS_TS_PREEMPT = 8  
 
-TS_COOPTED means the task is ready but another task holds its co-op. TS_PREEMPT means the task holds its co-op but was pre-empted by a task in another co-op.
+RTOS_TS_COOPTED means the task is ready but another task holds its co-op. RTOS_TS_PREEMPT means the task holds its co-op but was pre-empted by a task in another co-op.
 
 TS_ADDED (1), TS_EXCEPT (5) and TS_REMOVED (6) are defined in the source but not currently used.
 
@@ -267,10 +267,10 @@ This function is considered "low level".  Its main purpose is to
 support multiple higher level functions like Sleep and WaitMem.
 7654 3210
 
-JOIN_SIGNAL  = $80  (1 << 7)
-TIMER_SIGNAL = $40  (1 << 6)
-WAITM_SIGNAL = $20  (1 << 5)
-QUEUE_SIGNAL = $10  (1 << 4)
+RTOS_JOIN_SIGNAL  = $80  (1 << 7)
+RTOS_TIMER_SIGNAL = $40  (1 << 6)
+RTOS_WAITM_SIGNAL = $20  (1 << 5)
+RTOS_QUEUE_SIGNAL = $10  (1 << 4)
 
 The 4 signals in the lower nibble are available for application use.
 
@@ -346,7 +346,7 @@ a$ will have "hello", and b$ will have "world!"
 
 ## Machine-language API
 
-Machine code calls the RTOS through a jump table at `$C000`, in the same order as the BASIC USR() functions, with the machine-code-only entries beside their BASIC relatives. `src/rtos/jumptable.inc` defines the addresses: include it rather than copying them. Machine-language tasks must live in memory that is not swapped per task: above a lowered MEMSIZ (the top of BASIC), as the tests do with `$9E00-$9FFF`.
+Machine code calls the RTOS through a jump table at `$C000`, in the same order as the BASIC USR() functions, with the machine-code-only entries beside their BASIC relatives. `include/c64rtos.inc` defines the addresses: include it rather than copying them. It also defines the constants the calls take and return (the task states, the signals, RTOS_NO_TASK, RTOS_TIMEOUT_FOREVER and RTOS_TIMEOUT_NOW, JOIN's failure codes, RTOS_API_VERSION and the limits), and names for the zero page addresses used for parameters (RTOS_MSGPTR, RTOS_WAITADDR, RTOS_WAITAND, RTOS_WAITEOR). Machine-language tasks must live in memory that is not swapped per task: above a lowered MEMSIZ (the top of BASIC), as the tests do with `$9E00-$9FFF`.
 
 | Entry           | Address | BASIC     | In | Out |
 | -----           | ------- | -----     | -- | --- |

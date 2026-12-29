@@ -7,7 +7,7 @@
         "examples/demo.bas",
         "examples/music.bas",
         "src/rtos/basicapi.asm",
-        "src/rtos/jumptable.inc",
+        "include/c64rtos.inc",
         "src/rtos/reu.asm",
         "src/rtos/rtos.asm",
         "examples/twotasks.asm",

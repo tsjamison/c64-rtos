@@ -74,7 +74,7 @@ sys 32768
 
 Don't skip `new`: without it, the second load stops with `?out of memory error`. The second character changes every second and the first every five seconds.
 
-Your own program should include `src/rtos/jumptable.inc` for the RTOS addresses. After `jsr RTOS_FORK`, A holds the new task's ID in the original task and `$FF` in the new one.
+Your own program should include `include/c64rtos.inc`, which defines the RTOS addresses and the constants the calls use (task states, signals, RTOS_NO_TASK, timeouts). After `jsr RTOS_FORK`, A holds the new task's ID in the original task and `$FF` in the new one.
 
 ## What is in `tools/`
 

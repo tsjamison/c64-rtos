@@ -10,45 +10,45 @@
 // or not at all, with FORBID held, so a queue with any bytes in it
 // holds at least one whole message and messages never interleave.
 //
-// Every queue wait is for QUEUE_SIGNAL, which only means "something
+// Every queue wait is for RTOS_QUEUE_SIGNAL, which only means "something
 // changed": each wait is a loop that checks the queue again.
 //
 // Timeouts: TIMEOUT(t), called just before, sets the task's sleep
 // counter (t = 0: run out already; t = 0xFFFF: none). The waits use
-// WAIT_T, which also wakes for TIMER_SIGNAL and leaves the counter
+// WAIT_T, which also wakes for RTOS_TIMER_SIGNAL and leaves the counter
 // running, so a wait that loops keeps its deadline. When the time
 // runs out, the loop checks the queue once more, then gives up.
 // TIMEOUT_END() stops the counter on every way out.
 //
-// u8 is an unsigned byte. MAX_TASKS <= MXTASKS = 16.
+// u8 is an unsigned byte. MAX_TASKS <= RTOS_MXTASKS = 16.
 
-#define QSIZE		16
-#define QMSGMAX		15	// QSIZE - 1: room for the length byte
-#define NO_TASK		0xFF
-#define QUEUE_SIGNAL	0x10
+#define RTOS_QSIZE		16
+#define RTOS_QMSGMAX		15	// RTOS_QSIZE - 1: room for the length byte
+#define RTOS_NO_TASK		0xFF
+#define RTOS_QUEUE_SIGNAL	0x10
 
 // Per-queue state, indexed by the owner's task ID.
-u8 qdata[MXTASKS * QSIZE];	// QDATA0: task t's buffer is at t*16
-u8 qhead[MXTASKS];		// QHEAD0: offset of the next byte to read
-u8 qlen[MXTASKS];		// QLEN0:  bytes in the queue, 0-16
+u8 qdata[RTOS_MXTASKS * RTOS_QSIZE];	// QDATA0: task t's buffer is at t*16
+u8 qhead[RTOS_MXTASKS];		// QHEAD0: offset of the next byte to read
+u8 qlen[RTOS_MXTASKS];		// QLEN0:  bytes in the queue, 0-16
 
 // Per-writer state, indexed by the task calling ENQUEUE.
-u8  nq_to[MXTASKS];		// NQ_TO0:  queue it waits to write to, NO_TASK = none
-u8  nq_len[MXTASKS];		// NQ_LEN0: message length
-u8 *nq_adr[MXTASKS];		// NQ_ADRL0/H0: the message
+u8  nq_to[RTOS_MXTASKS];		// NQ_TO0:  queue it waits to write to, RTOS_NO_TASK = none
+u8  nq_len[RTOS_MXTASKS];		// NQ_LEN0: message length
+u8 *nq_adr[RTOS_MXTASKS];		// NQ_ADRL0/H0: the message
 
 // Index into qdata of byte 'off' (taken mod 16) of task t's buffer.
 // The assembly keeps its scratch byte on the stack, so it is
 // re-entrant. Only DQ_WAIT uses it now.
 u8 QINDEX(u8 off, u8 t) {
-	return t * QSIZE + (off & (QSIZE-1));
+	return t * RTOS_QSIZE + (off & (RTOS_QSIZE-1));
 }
 
 // Step x to the next byte, wrapping inside the 16-byte buffer that
 // starts at 'base' (NQ_WRITE and DQ_COPY do this inline:
-// INX, TXA, AND #QSIZE-1, ORA SCRATCH, TAX).
+// INX, TXA, AND #RTOS_QSIZE-1, ORA SCRATCH, TAX).
 u8 next(u8 x, u8 base) {
-	return base | ((x + 1) & (QSIZE-1));
+	return base | ((x + 1) & (RTOS_QSIZE-1));
 }
 
 // ENQUEUE: send a message of len bytes from src to task 'to'.
@@ -56,7 +56,7 @@ u8 next(u8 x, u8 base) {
 bool ENQUEUE(u8 *src, u8 len, u8 to) {
 	bool expired = false;		// on the stack in the assembly
 
-	if (len > QMSGMAX) {
+	if (len > RTOS_QMSGMAX) {
 		TIMEOUT_END();
 		return false;
 	}
@@ -66,24 +66,24 @@ bool ENQUEUE(u8 *src, u8 len, u8 to) {
 
 	for (;;) {
 		FORBID();		// no other writer can get in
-		if (qlen[to] + len + 1 <= QSIZE)
+		if (qlen[to] + len + 1 <= RTOS_QSIZE)
 			break;		// fits: write it, still forbidden
 		PERMIT();
 
-		if (to == tid || task_state[to] == TS_INVALID || expired) {
-			nq_to[tid] = NO_TASK;	// own queue (nobody would empty
+		if (to == tid || task_state[to] == RTOS_TS_INVALID || expired) {
+			nq_to[tid] = RTOS_NO_TASK;	// own queue (nobody would empty
 			TIMEOUT_END();		// it), the owner has ended, or
 			return false;		// out of time
 		}
-		if (WAIT_T(QUEUE_SIGNAL) & TIMER_SIGNAL)	// a signal posted
+		if (WAIT_T(RTOS_QUEUE_SIGNAL) & RTOS_TIMER_SIGNAL)	// a signal posted
 			expired = true;	// already returns at once. Out of
 	}				// time: check once more
 
 	TIMEOUT_END();
 	NQ_WRITE();
 	PERMIT();
-	nq_to[tid] = NO_TASK;
-	SIGNAL(to, QUEUE_SIGNAL);	// reschedules if 'to' was waiting
+	nq_to[tid] = RTOS_NO_TASK;
+	SIGNAL(to, RTOS_QUEUE_SIGNAL);	// reschedules if 'to' was waiting
 	return true;
 }
 
@@ -93,8 +93,8 @@ bool ENQUEUE(u8 *src, u8 len, u8 to) {
 void NQ_WRITE(void) {
 	to = nq_to[tid];
 	len = nq_len[tid];
-	base = to * QSIZE;			// SCRATCH
-	x = base | ((qhead[to] + qlen[to]) & (QSIZE-1));
+	base = to * RTOS_QSIZE;			// SCRATCH
+	x = base | ((qhead[to] + qlen[to]) & (RTOS_QSIZE-1));
 
 	qdata[x] = len;				// the length byte first
 	for (y = 0; y != len; y++) {
@@ -115,7 +115,7 @@ int DQ_WAIT(void) {
 			TIMEOUT_END();
 			return -1;	// carry set
 		}
-		if (WAIT_T(QUEUE_SIGNAL) & TIMER_SIGNAL)	// a stale signal
+		if (WAIT_T(RTOS_QUEUE_SIGNAL) & RTOS_TIMER_SIGNAL)	// a stale signal
 			expired = true;			// just loops
 	}
 	TIMEOUT_END();
@@ -125,14 +125,14 @@ int DQ_WAIT(void) {
 // DQ_COPY: read the next message (there must be one) to dst.
 u8 DQ_COPY(u8 *dst) {
 	FORBID();				// DEQUEUE_L and SCRATCH are shared
-	base = tid * QSIZE;			// SCRATCH
+	base = tid * RTOS_QSIZE;			// SCRATCH
 	x = base | qhead[tid];			// the length byte
 	len = qdata[x];
 	for (y = 0; y != len; y++) {
 		x = next(x, base);
 		dst[y] = qdata[x];
 	}
-	qhead[tid] = (qhead[tid] + len + 1) & (QSIZE-1);
+	qhead[tid] = (qhead[tid] + len + 1) & (RTOS_QSIZE-1);
 	qlen[tid] -= len + 1;
 
 	SEI;
@@ -154,7 +154,7 @@ int DEQUEUE(u8 *dst) {
 	return DQ_COPY(dst);
 }
 
-// POST_WRITERS: send QUEUE_SIGNAL to every task waiting to write to
+// POST_WRITERS: send RTOS_QUEUE_SIGNAL to every task waiting to write to
 // 'owner's queue. IRQs are masked. Returns true if one of them was
 // waiting for it. Used when the owner reads, and when it ends
 // (USR(3), END_TASK), so the writers see it has ended and give up.
@@ -162,8 +162,8 @@ bool POST_WRITERS(u8 owner) {
 	woke = false;
 	for (y = MAX_TASKS-1; y >= 0; y--) {
 		if (nq_to[y] == owner) {
-			signal[y] |= QUEUE_SIGNAL;
-			if (wait[y] & QUEUE_SIGNAL)
+			signal[y] |= RTOS_QUEUE_SIGNAL;
+			if (wait[y] & RTOS_QUEUE_SIGNAL)
 				woke = true;
 		}
 	}
@@ -174,7 +174,7 @@ bool POST_WRITERS(u8 owner) {
 float USR_NQ(void) {
 	s = FRMEVL();			// STR
 	len = LEN1(s);
-	if (len > QMSGMAX)
+	if (len > RTOS_QMSGMAX)
 		FCERR();		// ?ILLEGAL QUANTITY ERROR
 	task = GETTASK();		// ?ILLEGAL QUANTITY if TASK >= MAX_TASKS
 					// (len and address kept on the stack)
@@ -197,9 +197,9 @@ string USR_DQ(void) {
 }
 
 // Elsewhere:
-// - INITIALIZE: qhead = qlen = 0 and nq_to = NO_TASK for every task.
+// - INITIALIZE: qhead = qlen = 0 and nq_to = RTOS_NO_TASK for every task.
 // - USR(2) FORK and NEW_TASK: the child gets qhead = qlen = 0 and
-//   nq_to = NO_TASK, so it starts with an empty queue.
-// - USR(3) and END_TASK: after setting the task to TS_INVALID, call
+//   nq_to = RTOS_NO_TASK, so it starts with an empty queue.
+// - USR(3) and END_TASK: after setting the task to RTOS_TS_INVALID, call
 //   POST_WRITERS(task) with IRQs masked. Writers waiting for room wake,
 //   see the owner has ended, and return false.

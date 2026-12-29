@@ -5,7 +5,7 @@
 ; from the other. A BASIC loop is too slow to see every switch: one
 ; pass takes about a jiffy.
 ;========================================================================
-                .include "../rtos/jumptable.inc"
+                .include "../../include/c64rtos.inc"
 MB              = $9F00
 LAST            = MB+10                 ; the task that ran last (1 or 2)
 COUNT_A         = MB+11                 ; takeovers by task A

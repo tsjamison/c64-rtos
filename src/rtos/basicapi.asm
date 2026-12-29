@@ -156,7 +156,7 @@ _error          LDX #ERR_OUT_OF_MEMORY  ; every slot is in use
 ;       v0.9 USR(0) returned the task ID (0-15), so USR(0)<100 means no
 ;       1.0 API. This number never changes meaning.
 ;------------------------------------------------------------------------
-USR_VERSION     LDY #API_VERSION
+USR_VERSION     LDY #RTOS_API_VERSION
                 JMP SNGFLT
 
 ;------------------------------------------------------------------------
@@ -278,7 +278,7 @@ USR_SETCOOP     JSR GETTASK
                 TXA                     ; task ID
                 PHA
                 JSR COMBYT              ; X = new co-op
-                CPX #MXCOOPS
+                CPX #RTOS_MXCOOPS
                 BCC +
                 JMP FCERR               ; ?ILLEGAL QUANTITY: co-ops are 0-15
 +               TXA
@@ -393,7 +393,7 @@ USR_WAITM       JSR GETNUM              ; POKER = address, X = AND mask
 ; USR(30)STR,TASK[,T] - send STR to TASK's queue as one message. Any
 ;       task can send to any task. Waits until the queue has room for
 ;       it, for at most T jiffies.
-;       TASK gets QUEUE_SIGNAL, and runs at once if it was waiting and
+;       TASK gets RTOS_QUEUE_SIGNAL, and runs at once if it was waiting and
 ;       its priority allows. STR "" sends an empty message.
 ;       Returns LEN(STR), or -1 if it was not sent: TASK is the running
 ;       task and its own queue lacks room, TASK ended while we waited,
@@ -404,7 +404,7 @@ USR_WAITM       JSR GETNUM              ; POKER = address, X = AND mask
 ;------------------------------------------------------------------------
 USR_NQ          JSR FRMEVL
                 JSR LEN1                ; Y = length, INDEX1 = address
-                CPY #QMSGMAX+1
+                CPY #RTOS_QMSGMAX+1
                 BCC +
                 JMP FCERR               ; messages are 0-15 bytes
 

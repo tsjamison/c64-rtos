@@ -32,11 +32,11 @@ A get_pri(X task)
 
 void set_coop(A coop, X task)
 {
-	A = coop & (MXCOOPS-1);
+	A = coop & (RTOS_MXCOOPS-1);
 	PHP;SEI;
 	coop_release(task);     // leave the old co-op
 	coop0[task] = A;
-	if (task_state0[task] == TS_RUN) {
+	if (task_state0[task] == RTOS_TS_RUN) {
 		X = coop0[task];    // a running task takes its new co-op
 		if (coop_owner[X] == COOP_FREE) // (BPL: held by a task)
 			coop_owner[X] = task;
@@ -62,14 +62,14 @@ A get_coop(X task)
 A get_state(X task)
 {
 	A = task_state0[task];
-	if (A != TS_READY)
+	if (A != RTOS_TS_READY)
 		return A;           // stored state
 	Y = coop0[task];
 	if (coop_owner[Y] == COOP_FREE) // (BMI)
-		return TS_READY;
+		return RTOS_TS_READY;
 	if (coop_owner[Y] == task)
-		return TS_PREEMPT;  // pre-empted while holding its co-op
-	return TS_COOPTED;      // another task holds its co-op
+		return RTOS_TS_PREEMPT;  // pre-empted while holding its co-op
+	return RTOS_TS_COOPTED;      // another task holds its co-op
 }
 
 A wait(A mask)
@@ -82,14 +82,14 @@ A wait(A mask)
 A wait_t(A mask)
 {
 	if (A)
-		A |= TIMER_SIGNAL;
+		A |= RTOS_TIMER_SIGNAL;
 	wait0[tid] = A;
 	coop_release();
 	A = wait0[tid];
 	if (A) {
-		task_state0[tid] = TS_WAIT;
+		task_state0[tid] = RTOS_TS_WAIT;
 	} else {
-		task_state0[tid] = TS_READY;
+		task_state0[tid] = RTOS_TS_READY;
 	}
 	
 	um_ts_proc();
@@ -137,7 +137,7 @@ A sleep(A hi, Y lo)
 	A = hi;			// 0 jiffies: A = 0, a yield
 	if (hi | lo) {
 		X = timeout(hi, lo);
-		A = TIMER_SIGNAL;
+		A = RTOS_TIMER_SIGNAL;
 	}
 	A = wait(A);
 	return A;
@@ -149,9 +149,9 @@ X timeout(A hi, Y lo)
 	X = tid;
 	sleep1[X] = hi;
 	sleep0[X] = lo;
-	signal0[X] &= ~TIMER_SIGNAL;
+	signal0[X] &= ~RTOS_TIMER_SIGNAL;
 	if (sleep[X] == 0x0000) {
-		signal0[X] |= TIMER_SIGNAL;
+		signal0[X] |= RTOS_TIMER_SIGNAL;
 	} else if (sleep[X] == 0xFFFF) {
 		sleep[X] = 0;
 	}
@@ -164,7 +164,7 @@ void timeout_end()
 	PHA;PHP;SEI;
 	X = tid;
 	sleep[X] = 0x0000;
-	signal0[X] &= ~TIMER_SIGNAL;
+	signal0[X] &= ~RTOS_TIMER_SIGNAL;
 	PLP;PLA;
 }
 
@@ -183,10 +183,10 @@ A, X, Y waitm_set()
 	Y = tid;
 	SEI;
 	waitm0[Y] = 0;
-	signal0[Y] &= ~WAITM_SIGNAL;
+	signal0[Y] &= ~RTOS_WAITM_SIGNAL;
 	CLI;
 	
-	wait(WAITM_SIGNAL);
+	wait(RTOS_WAITM_SIGNAL);
 	
 	X = tid;
 	if (waitm0[tid] == 0) {
@@ -228,9 +228,9 @@ C, A new_task(A hi, Y lo, X fork_flag)
 			CLI;           // and the SEI (permit keeps I)
 			return C set;  // no free slot
 		}
-	} while (task_state0[X] != TS_INVALID);
+	} while (task_state0[X] != RTOS_TS_INVALID);
 	ntid = X;
-	task_state0[X] = TS_READY;
+	task_state0[X] = RTOS_TS_READY;
 
 	// start the slot clean, with the parent's settings
 	sleep[X] = 0;
@@ -238,8 +238,8 @@ C, A new_task(A hi, Y lo, X fork_flag)
 	wait0[X] = 0;
 	qhead0[X] = 0;
 	qlen0[X] = 0;
-	nq_to0[X] = NO_TASK;
-	join0[X] = NO_TASK;
+	nq_to0[X] = RTOS_NO_TASK;
+	join0[X] = RTOS_NO_TASK;
 	pri0[X] = pri0[tid];
 	coop0[X] = coop0[tid];
 	quantum0[X] = quantum0[tid];
@@ -254,7 +254,7 @@ C, A new_task(A hi, Y lo, X fork_flag)
 	// a fake interrupt frame that starts the new task at scratch
 	PUSH(>scratch); PUSH(<scratch);
 	PUSH(FAKE_P);                     // I clear, C clear
-	PUSH(NO_TASK); PUSH(0); PUSH(0);  // A, X, Y = $FF, 0, 0
+	PUSH(RTOS_NO_TASK); PUSH(0); PUSH(0);  // A, X, Y = $FF, 0, 0
 
 	// copy the caller's memory, this stack included, to the new
 	// task's REU bank; XFER_BASIC_XY "returns" to _copied
@@ -278,7 +278,7 @@ A get_tid()
 
 A get_version()
 {
-	return API_VERSION;     // 100 = 1.0
+	return RTOS_API_VERSION;     // 100 = 1.0
 }
 
 A get_maxtasks()
@@ -296,20 +296,20 @@ C end_task(A exit_code, X task)
 	if (task >= MAX_TASKS)
 		return C set;
 	SEI;
-	if (task_state0[task] == TS_INVALID) {
+	if (task_state0[task] == RTOS_TS_INVALID) {
 		CLI;
 		return C clear;
 	}
 	exit0[task] = exit_code;
-	join0[task] = NO_TASK;
+	join0[task] = RTOS_NO_TASK;
 	coop_release();
-	task_state0[task] = TS_INVALID;
+	task_state0[task] = RTOS_TS_INVALID;
 	
 	for (X=MAX_TASKS-1; X >= 0; X--) {
 		if (join0[X] == task) {
 			jcode0[X] = exit0[task];
-			join0[X] = NO_TASK;
-			signal0[X] |= JOIN_SIGNAL;
+			join0[X] = RTOS_NO_TASK;
+			signal0[X] |= RTOS_JOIN_SIGNAL;
 		}
 	}
 	A=task;
@@ -330,8 +330,8 @@ C, A join(X task_id)
 	}
 	
 	SEI;
-	signal0[tid] &= ~JOIN_SIGNAL;
-	if (task_state0[task_id] == TS_INVALID) {
+	signal0[tid] &= ~RTOS_JOIN_SIGNAL;
+	if (task_state0[task_id] == RTOS_TS_INVALID) {
 		CLI;
 		timeout_end();
 		A = exit0[task_id];  // 0 if it never held a task
@@ -342,15 +342,15 @@ C, A join(X task_id)
 	CLI;
 	
 	flag = 0;                       // on the task's own stack, so it
-	while(join0[tid] != NO_TASK) {  // survives the switches
+	while(join0[tid] != RTOS_NO_TASK) {  // survives the switches
 		if (flag == 0) {
-			A = wait_t(JOIN_SIGNAL) & TIMER_SIGNAL
+			A = wait_t(RTOS_JOIN_SIGNAL) & RTOS_TIMER_SIGNAL
 			if ( A != 0)
 				flag = A;
 		} else {
 			SEI;
-			if (join0[tid] != NO_TASK) {
-				join0[tid] = NO_TASK;
+			if (join0[tid] != RTOS_NO_TASK) {
+				join0[tid] = RTOS_NO_TASK;
 				CLI;
 				timeout_end();
 				A = 0xFE;

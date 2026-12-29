@@ -94,7 +94,7 @@ GET_PRI         LDA PRI0,X
 ; Uses: A X Y
 ; Note: leaves the I flag as it was on entry
 ;------------------------------------------------------------------------
-SET_COOP        AND #MXCOOPS-1
+SET_COOP        AND #RTOS_MXCOOPS-1
                 PHP
                 SEI
                 PHA
@@ -104,7 +104,7 @@ SET_COOP        AND #MXCOOPS-1
                 PLA
                 STA COOP0,Y
                 LDA TASK_STATE0,Y       ; a running task takes its new co-op
-                CMP #TS_RUN             ; if it is free
+                CMP #RTOS_TS_RUN        ; if it is free
                 BNE +
                 LDX COOP0,Y
                 LDA COOP_OWNER,X
@@ -145,15 +145,15 @@ GET_COOP        LDA COOP0,X
 
 ;------------------------------------------------------------------------
 ; GET_STATE - get a task's state, as returned by USR(5).
-;       TS_COOPTED and TS_PREEMPT are not stored. A READY task reports
-;       TS_PREEMPT if it holds its co-op (it was pre-empted while
-;       running) or TS_COOPTED if another task holds it.
+;       RTOS_TS_COOPTED and RTOS_TS_PREEMPT are not stored. A READY task reports
+;       RTOS_TS_PREEMPT if it holds its co-op (it was pre-empted while
+;       running) or RTOS_TS_COOPTED if another task holds it.
 ; In:   X = task ID
 ; Out:  A = TS_xxx
 ; Uses: A Y
 ;------------------------------------------------------------------------
 GET_STATE       LDA TASK_STATE0,X
-                CMP #TS_READY
+                CMP #RTOS_TS_READY
                 BNE _done               ; not READY: stored state
                 LDY COOP0,X
                 LDA COOP_OWNER,Y
@@ -161,11 +161,11 @@ GET_STATE       LDA TASK_STATE0,X
                 TXA
                 CMP COOP_OWNER,Y
                 BNE _coopted
-                LDA #TS_PREEMPT         ; it holds its own co-op
+                LDA #RTOS_TS_PREEMPT    ; it holds its own co-op
                 RTS
-_coopted        LDA #TS_COOPTED         ; another task holds it
+_coopted        LDA #RTOS_TS_COOPTED    ; another task holds it
                 RTS
-_ready          LDA #TS_READY
+_ready          LDA #RTOS_TS_READY
 _done           RTS
 
 ;------------------------------------------------------------------------
@@ -194,12 +194,12 @@ WAIT            PHA                     ; the caller's mask
 
 ;------------------------------------------------------------------------
 ; WAIT_T - WAIT's inner part, for routines that wait in a loop: waits
-;       for the signals in A or TIMER_SIGNAL, and leaves the timeout
+;       for the signals in A or RTOS_TIMER_SIGNAL, and leaves the timeout
 ;       running, so a wait that wakes for another reason and waits
-;       again keeps its deadline. TIMER_SIGNAL is only posted while a
+;       again keeps its deadline. RTOS_TIMER_SIGNAL is only posted while a
 ;       timeout is set, so with none this waits for A alone.
 ; In:   A = signal mask (0 = yield)
-; Out:  A = the signals that woke the task (now cleared), TIMER_SIGNAL
+; Out:  A = the signals that woke the task (now cleared), RTOS_TIMER_SIGNAL
 ;       included
 ; Uses: A X Y
 ; Switches tasks: yes
@@ -207,16 +207,16 @@ WAIT            PHA                     ; the caller's mask
 ;------------------------------------------------------------------------
 WAIT_T          TAX
                 BEQ +                   ; 0: just yield
-                ORA #TIMER_SIGNAL       ; a timeout running out ends it too
+                ORA #RTOS_TIMER_SIGNAL  ; a timeout running out ends it too
 +               LDY TID
                 STA WAIT0,Y
                 JSR COOP_RELEASE        ; let the co-op's other tasks run
                 LDA WAIT0,Y
                 BEQ +
-                LDA #TS_WAIT            ; wait/sleep (can select lower priority)
+                LDA #RTOS_TS_WAIT       ; wait/sleep (can select lower priority)
                 STA TASK_STATE0,Y
                 BNE ++                  ; always taken
-+               LDA #TS_READY           ; yield (can't select lower priority)
++               LDA #RTOS_TS_READY      ; yield (can't select lower priority)
                 STA TASK_STATE0,Y
 
                 ; Going to sleep
@@ -285,7 +285,7 @@ SIGNAL_IRQ      PHP
 ;       nothing, with a timeout. 0 jiffies just yields. 65535 ($FFFF)
 ;       sleeps for ever: only END_TASK ends it.
 ; In:   A = jiffies hi, Y = jiffies lo
-; Out:  A = TIMER_SIGNAL, or 0 for a yield
+; Out:  A = RTOS_TIMER_SIGNAL, or 0 for a yield
 ; Uses: A X Y
 ; Switches tasks: yes
 ; Note: ends with CLI
@@ -295,7 +295,7 @@ SLEEP           CPY #$00
                 TAX
                 BEQ ++                  ; 0: yield (A = 0)
 +               JSR TIMEOUT
-                LDA #TIMER_SIGNAL
+                LDA #RTOS_TIMER_SIGNAL
 +               JMP WAIT
 
 ;------------------------------------------------------------------------
@@ -304,7 +304,7 @@ SLEEP           CPY #$00
 ;       gives up when the time runs out, after checking once more, and
 ;       ends the timeout: without TIMEOUT, they wait for ever.
 ;       Uses the task's sleep counter, which INT counts down, posting
-;       TIMER_SIGNAL when it runs out.
+;       RTOS_TIMER_SIGNAL when it runs out.
 ; In:   A = jiffies hi, Y = jiffies lo (as SLEEP, and as BASIC's GETADR
 ;       returns them)
 ;       0      = run out at once: check, yield once, check again
@@ -320,7 +320,7 @@ TIMEOUT         PHP
                 TYA
                 STA SLEEP0,X
                 LDA SIGNAL0,X           ; no timer signal left over
-                AND #$FF-TIMER_SIGNAL
+                AND #$FF-RTOS_TIMER_SIGNAL
                 STA SIGNAL0,X
                 LDA SLEEP0,X
                 AND SLEEP1,X
@@ -329,7 +329,7 @@ TIMEOUT         PHP
                 LDA SLEEP0,X
                 ORA SLEEP1,X
                 BNE _done               ; INT counts it down from here
-                LDA #TIMER_SIGNAL       ; 0: run out already
+                LDA #RTOS_TIMER_SIGNAL  ; 0: run out already
                 ORA SIGNAL0,X
                 STA SIGNAL0,X
                 BNE _done               ; always taken
@@ -341,7 +341,7 @@ _done           PLP
 
 ;------------------------------------------------------------------------
 ; TIMEOUT_END - end the running task's timeout: stop its sleep counter
-;       and clear TIMER_SIGNAL, so neither is left over for the next
+;       and clear RTOS_TIMER_SIGNAL, so neither is left over for the next
 ;       wait. Every routine that takes a timeout ends with it.
 ; In:   -
 ; Out:  -       (A, Y and the flags as on entry)
@@ -356,7 +356,7 @@ TIMEOUT_END     PHA
                 STA SLEEP0,X
                 STA SLEEP1,X
                 LDA SIGNAL0,X
-                AND #$FF-TIMER_SIGNAL
+                AND #$FF-RTOS_TIMER_SIGNAL
                 STA SIGNAL0,X
                 PLP
                 PLA
@@ -401,10 +401,10 @@ WAITM_SET       LDY TID
                 LDA #$00                ; from an earlier wait
                 STA WAITM0,Y
                 LDA SIGNAL0,Y
-                AND #$FF-WAITM_SIGNAL
+                AND #$FF-RTOS_WAITM_SIGNAL
                 STA SIGNAL0,Y
                 CLI
-                LDA #WAITM_SIGNAL
+                LDA #RTOS_WAITM_SIGNAL
                 JSR WAIT
 
                 LDX TID
@@ -427,8 +427,8 @@ WAITM_SET       LDY TID
                 RTS
 
 ;------------------------------------------------------------------------
-; Queues. Each task has its own QSIZE-byte ring buffer in QDATA0, at
-; offset task ID * QSIZE. Any task can write to any task's queue; only
+; Queues. Each task has its own RTOS_QSIZE-byte ring buffer in QDATA0, at
+; offset task ID * RTOS_QSIZE. Any task can write to any task's queue; only
 ; the owner reads it, so only the owner moves QHEAD0 and lowers QLEN0.
 ;
 ; A queue holds messages: a length byte (0-15), then that many bytes.
@@ -436,7 +436,7 @@ WAITM_SET       LDY TID
 ; queue with any bytes in it holds at least one whole message, and
 ; messages never interleave. DEQUEUE reads one whole message.
 ;
-; Every queue wait is for QUEUE_SIGNAL, and every wait is a loop that
+; Every queue wait is for RTOS_QUEUE_SIGNAL, and every wait is a loop that
 ; checks the queue again: the signal only means "something changed".
 ; Writers waiting for room are found through NQ_TO0.
 ;------------------------------------------------------------------------
@@ -449,7 +449,7 @@ WAITM_SET       LDY TID
 ; Out:  X = index into QDATA0
 ; Uses: A X
 ;------------------------------------------------------------------------
-QINDEX          AND #QSIZE-1
+QINDEX          AND #RTOS_QSIZE-1
                 PHA
                 TXA
                 ASL
@@ -465,7 +465,7 @@ QINDEX          AND #QSIZE-1
 ;------------------------------------------------------------------------
 ; ENQUEUE - send a message to a task's queue.
 ;       Waits until the queue has room for the length byte and the
-;       message, then writes both and sends the owner QUEUE_SIGNAL
+;       message, then writes both and sends the owner RTOS_QUEUE_SIGNAL
 ;       (rescheduling at once if it was waiting).
 ;       Used by USR(30).
 ; In:   INDEX1 ($22/$23) = address of the message
@@ -480,7 +480,7 @@ QINDEX          AND #QSIZE-1
 ;       was waiting
 ; Note: ends with CLI. Ends the timeout (TIMEOUT_END).
 ;------------------------------------------------------------------------
-ENQUEUE         CMP #QMSGMAX+1
+ENQUEUE         CMP #RTOS_QMSGMAX+1
                 BCC +
                 JMP _toolong
 +
@@ -502,7 +502,7 @@ _loop           JSR FORBID              ; no other writer can get in
                 LDA NQ_LEN0,X
                 CLC
                 ADC QLEN0,Y             ; fits if QLEN0 + length + 1 <= 16
-                CMP #QSIZE
+                CMP #RTOS_QSIZE
                 BCC _write
                 JSR PERMIT              ; no room yet
 
@@ -516,9 +516,9 @@ _loop           JSR FORBID              ; no other writer can get in
                 TSX
                 LDA STACK+1,X
                 BNE _fail               ; out of time, and still no room
-                LDA #QUEUE_SIGNAL       ; wait for the owner to read. A signal
+                LDA #RTOS_QUEUE_SIGNAL  ; wait for the owner to read. A signal
                 JSR WAIT_T              ; posted already returns at once
-                AND #TIMER_SIGNAL
+                AND #RTOS_TIMER_SIGNAL
                 BEQ _loop
                 TSX                     ; out of time: check once more
                 STA STACK+1,X
@@ -530,11 +530,11 @@ _write          PLA                     ; (FORBID still held)
                 JSR PERMIT
                 LDX TID
                 LDY NQ_TO0,X            ; Y = queue owner
-                LDA #NO_TASK
+                LDA #RTOS_NO_TASK
                 STA NQ_TO0,X
                 TYA
                 TAX                     ; X = queue owner
-                LDA #QUEUE_SIGNAL
+                LDA #RTOS_QUEUE_SIGNAL
                 JSR SIGNAL
                 LDX TID
                 LDA NQ_LEN0,X
@@ -543,7 +543,7 @@ _write          PLA                     ; (FORBID still held)
 
 _fail           PLA
                 LDX TID
-                LDA #NO_TASK
+                LDA #RTOS_NO_TASK
                 STA NQ_TO0,X
 _toolong        JSR TIMEOUT_END
                 LDA #$FF
@@ -574,11 +574,11 @@ NQ_WRITE        LDX TID
                 ASL
                 ASL
                 ASL
-                STA SCRATCH             ; owner's buffer: owner * QSIZE
+                STA SCRATCH        ; owner's buffer: owner * RTOS_QSIZE
                 CLC
                 LDA QHEAD0,Y
                 ADC QLEN0,Y
-                AND #QSIZE-1
+                AND #RTOS_QSIZE-1
                 ORA SCRATCH
                 TAX
 
@@ -589,7 +589,7 @@ NQ_WRITE        LDX TID
                 BEQ +
                 INX                     ; next byte, wrapping inside the
                 TXA                     ; owner's buffer
-                AND #QSIZE-1
+                AND #RTOS_QSIZE-1
                 ORA SCRATCH
                 TAX
                 LDA (INDEX1),Y
@@ -623,9 +623,9 @@ _loop           LDX TID
                 TSX
                 LDA STACK+1,X
                 BNE _none               ; out of time, and still empty
-                LDA #QUEUE_SIGNAL       ; empty: wait for a writer. A stale
+                LDA #RTOS_QUEUE_SIGNAL  ; empty: wait for a writer. A stale
                 JSR WAIT_T              ; signal just brings us back here
-                AND #TIMER_SIGNAL
+                AND #RTOS_TIMER_SIGNAL
                 BEQ _loop
                 TSX                     ; out of time: check once more
                 STA STACK+1,X
@@ -646,7 +646,7 @@ _none           PLA
 
 ;------------------------------------------------------------------------
 ; DQ_COPY - read the next message from the running task's queue,
-;       which must hold one (see DQ_WAIT). Then sends QUEUE_SIGNAL to
+;       which must hold one (see DQ_WAIT). Then sends RTOS_QUEUE_SIGNAL to
 ;       the tasks waiting to write to this queue, rescheduling at once
 ;       if one was waiting.
 ; In:   INDEX1 ($22/$23) = where to put the message (room for 15 bytes)
@@ -662,7 +662,7 @@ DQ_COPY         JSR FORBID              ; DEQUEUE_L and SCRATCH are shared
                 ASL
                 ASL
                 ASL
-                STA SCRATCH             ; our buffer: TID * QSIZE
+                STA SCRATCH        ; our buffer: TID * RTOS_QSIZE
                 LDA QHEAD0,X            ; (0-15)
                 ORA SCRATCH
                 TAX                     ; X = index of the length byte
@@ -673,7 +673,7 @@ DQ_COPY         JSR FORBID              ; DEQUEUE_L and SCRATCH are shared
                 BEQ +
                 INX                     ; next byte, wrapping inside our
                 TXA                     ; buffer
-                AND #QSIZE-1
+                AND #RTOS_QSIZE-1
                 ORA SCRATCH
                 TAX
                 LDA QDATA0,X
@@ -685,7 +685,7 @@ DQ_COPY         JSR FORBID              ; DEQUEUE_L and SCRATCH are shared
                 LDA QHEAD0,X
                 SEC
                 ADC DEQUEUE_L
-                AND #QSIZE-1
+                AND #RTOS_QSIZE-1
                 STA QHEAD0,X
                 LDA QLEN0,X
                 CLC
@@ -727,7 +727,7 @@ DEQUEUE         JSR DQ_WAIT             ; INDEX1 survives the wait: zero
 +               JMP DQ_COPY
 
 ;------------------------------------------------------------------------
-; POST_WRITERS - send QUEUE_SIGNAL to every task waiting to write to
+; POST_WRITERS - send RTOS_QUEUE_SIGNAL to every task waiting to write to
 ;       a queue. Used when the owner reads, and when it ends (writers
 ;       then see it has ended and give up).
 ; In:   X = task ID of the queue's owner; IRQs masked
@@ -743,7 +743,7 @@ POST_WRITERS    TYA
 -               TXA
                 CMP NQ_TO0,Y
                 BNE +
-                LDA #QUEUE_SIGNAL
+                LDA #RTOS_QUEUE_SIGNAL
                 ORA SIGNAL0,Y
                 STA SIGNAL0,Y
                 AND WAIT0,Y
@@ -822,7 +822,7 @@ NEW_TASK        JSR FORBID
 +               LDA TASK_STATE0,X
                 BNE -
                 STX NTID
-                LDA #TS_READY
+                LDA #RTOS_TS_READY
                 STA TASK_STATE0,X
 
 ; Start the new task clean: no sleep timer, signals, wait mask or queue left
@@ -835,7 +835,7 @@ NEW_TASK        JSR FORBID
                 STA WAIT0,X
                 STA QHEAD0,X            ; and an empty queue
                 STA QLEN0,X
-                LDA #NO_TASK            ; not writing to a queue
+                LDA #RTOS_NO_TASK       ; not writing to a queue
                 STA NQ_TO0,X
                 STA JOIN0,X             ; or joining
                 LDY TID
@@ -873,7 +873,7 @@ NEW_TASK        JSR FORBID
                 PHA
                 LDA #FAKE_P
                 PHA
-                LDA #NO_TASK            ; A
+                LDA #RTOS_NO_TASK       ; A
                 PHA
                 LDA #$00                ; X, Y
                 PHA
@@ -918,7 +918,7 @@ GET_TID         LDA TID
 ; Out:  A = API version
 ; Uses: A
 ;------------------------------------------------------------------------
-GET_VERSION     LDA #API_VERSION
+GET_VERSION     LDA #RTOS_API_VERSION
                 RTS
 
 ;------------------------------------------------------------------------
@@ -965,10 +965,10 @@ END_TASK        CPX MAX_TASKS
                 RTS
 +               PLA
                 STA EXIT0,Y             ; keep the exit code for JOIN
-                LDA #NO_TASK            ; it stops joining
+                LDA #RTOS_NO_TASK       ; it stops joining
                 STA JOIN0,Y
                 JSR COOP_RELEASE        ; free its co-op so its other tasks can run
-                LDA #TS_INVALID
+                LDA #RTOS_TS_INVALID
                 STA TASK_STATE0,Y
 
 ; Hand the exit code to every task joining this one, and wake them.
@@ -982,9 +982,9 @@ END_TASK        CPX MAX_TASKS
                 BNE -
                 LDA EXIT0,Y
                 STA JCODE0,X
-                LDA #NO_TASK
+                LDA #RTOS_NO_TASK
                 STA JOIN0,X
-                LDA #JOIN_SIGNAL
+                LDA #RTOS_JOIN_SIGNAL
                 ORA SIGNAL0,X
                 STA SIGNAL0,X
                 BNE -                   ; always taken
@@ -1001,7 +1001,7 @@ END_TASK        CPX MAX_TASKS
 ; JOIN - wait until a task ends, and get its exit code. If its slot is
 ;       already unused, return at once (no yield) with the code the
 ;       slot kept: 0 if it never held a task (INITIALIZE clears them).
-;       Waits for JOIN_SIGNAL, at most as long as the timeout set by
+;       Waits for RTOS_JOIN_SIGNAL, at most as long as the timeout set by
 ;       TIMEOUT just before.
 ; In:   X = task ID
 ; Out:  C clear: the task has ended, A = exit code
@@ -1024,8 +1024,8 @@ _bad            JSR TIMEOUT_END
                 TAY                     ; Y = task
                 LDX TID
                 SEI                     ; END_TASK can't run in between
-                LDA SIGNAL0,X           ; no JOIN_SIGNAL left over
-                AND #$FF-JOIN_SIGNAL
+                LDA SIGNAL0,X      ; no RTOS_JOIN_SIGNAL left over
+                AND #$FF-RTOS_JOIN_SIGNAL
                 STA SIGNAL0,X
                 LDA TASK_STATE0,Y
                 BNE _join
@@ -1038,19 +1038,19 @@ _bad            JSR TIMEOUT_END
 
 _join           TYA
                 STA JOIN0,X             ; END_TASK clears it and posts
-                CLI                     ; JOIN_SIGNAL when the task ends
+                CLI                ; RTOS_JOIN_SIGNAL when the task ends
                 LDA #$00                ; on our stack: non-zero once the
                 PHA                     ; timeout has run out
 _loop           LDX TID
                 LDA JOIN0,X
-                CMP #NO_TASK
+                CMP #RTOS_NO_TASK
                 BEQ _ended
                 TSX
                 LDA STACK+1,X
                 BNE _time
-                LDA #JOIN_SIGNAL
+                LDA #RTOS_JOIN_SIGNAL
                 JSR WAIT_T
-                AND #TIMER_SIGNAL
+                AND #RTOS_TIMER_SIGNAL
                 BEQ _loop
                 TSX                     ; out of time: check once more
                 STA STACK+1,X
@@ -1060,9 +1060,9 @@ _time           PLA
                 LDX TID
                 SEI                     ; stop joining, unless it ended
                 LDA JOIN0,X             ; just now
-                CMP #NO_TASK
+                CMP #RTOS_NO_TASK
                 BEQ +
-                LDA #NO_TASK
+                LDA #RTOS_NO_TASK
                 STA JOIN0,X
                 CLI
                 JSR TIMEOUT_END

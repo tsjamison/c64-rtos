@@ -44,15 +44,15 @@ void UM_TS(void) {
 	pending = false;			// any put-off switch is made now
 
 	for (;;) {	// UM_TS._loop
-		ntid = NO_TASK;
+		ntid = RTOS_NO_TASK;
 		mxpri = 0;
 		keep = false;
 
 		// 1. Wake WAITing tasks whose signals have arrived.
 		// Whether their co-op lets them run is decided below.
 		for (y = MAX_TASKS-1; y >= 0; y--) {
-			if (task_state[y] == TS_WAIT && (wait[y] & signal[y]) != 0)
-				task_state[y] = TS_READY;
+			if (task_state[y] == RTOS_TS_WAIT && (wait[y] & signal[y]) != 0)
+				task_state[y] = RTOS_TS_READY;
 		}
 
 		// 2. Pick the next task.
@@ -64,7 +64,7 @@ void UM_TS(void) {
 		// yield is picked here.
 		// While it has quantum left, it keeps ties (keep).
 		y = tid;
-		if (task_state[y] == TS_RUN && COOP_OK(y)) {
+		if (task_state[y] == RTOS_TS_RUN && COOP_OK(y)) {
 			ntid = y;
 			mxpri = pri[y];
 			keep = quantum[y] == 0 || elapsed != 0;
@@ -79,7 +79,7 @@ void UM_TS(void) {
 		// take turns in ascending order (round robin), each for
 		// its quantum.
 		for (;;) {
-			if (task_state[y] == TS_READY
+			if (task_state[y] == RTOS_TS_READY
 			 && (pri[y] > mxpri || (pri[y] == mxpri && !keep))
 			 && COOP_OK(y)) {
 				ntid = y;
@@ -93,7 +93,7 @@ void UM_TS(void) {
 				break;
 		}
 
-		if (ntid != NO_TASK)
+		if (ntid != RTOS_NO_TASK)
 			break;			// UM_TS._found
 
 		// 3. No task can run: cycle the border colour on every
@@ -107,9 +107,9 @@ void UM_TS(void) {
 	// The chosen task becomes RUN and takes its co-op, and a full
 	// quantum, unless it is the running task keeping the CPU with
 	// time left.
-	if (task_state[tid] == TS_RUN)
-		task_state[tid] = TS_READY;
-	task_state[ntid] = TS_RUN;
+	if (task_state[tid] == RTOS_TS_RUN)
+		task_state[tid] = RTOS_TS_READY;
+	task_state[ntid] = RTOS_TS_RUN;
 	coop_owner[coop[ntid]] = ntid;
 	if (!keep)
 		elapsed = quantum[ntid];

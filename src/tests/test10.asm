@@ -4,7 +4,7 @@
 ; test10.bas loads it at $9E00 and calls each entry with SYS. Results go
 ; to the shared mailbox at $9F00 (mb in the BASIC harness).
 ;========================================================================
-                .include "../rtos/jumptable.inc"
+                .include "../../include/c64rtos.inc"
 MB              = $9F00
 
 ; SYS 40448: FORK. The parent stores the new ID, the child its own ID

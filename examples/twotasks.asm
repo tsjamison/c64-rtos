@@ -9,7 +9,7 @@
 ; Build:    64tass -o twotasks.prg twotasks.asm
 ;========================================================================
 
-                .include "../src/rtos/jumptable.inc"
+                .include "../include/c64rtos.inc"
 
 SCREEN          = $0400         ; screen RAM
 
@@ -17,8 +17,8 @@ SCREEN          = $0400         ; screen RAM
                 * = $8000       ; SYS 32768
 
                 JSR RTOS_INIT
-                JSR RTOS_FORK           ; A = new task's ID, or $FF in the new task
-                CMP #$FF
+                JSR RTOS_FORK      ; A = new task's ID, or RTOS_NO_TASK in the new task
+                CMP #RTOS_NO_TASK
                 BEQ _task1
 
 ; Task 0 (and any task other than 1)

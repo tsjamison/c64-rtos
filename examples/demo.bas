@@ -6,56 +6,57 @@
    70 for i=1 to usr(6)-1:c=usr(2):if c=255 then i=99:rem new task: stop forking
    80 next
    90 t=usr(1)
-   95 if t=0 then gosub 2000:rem forks start in task 0's co-op: set them now
-  100 on t+1 goto 3000,4000,5000,5000,5000,5000,5000,5000
-  110 on t-7 goto 5000,5000,5000,5000,5000,5000,5000,5000
+  100 if t=0 then gosub 2000:rem forks start in task 0's co-op: set them now
+  110 on t+1 goto 3000,4000,5000,5000,5000,5000,5000,5000
+  120 on t-7 goto 5000,5000,5000,5000,5000,5000,5000,5000
 
  1000 hx$="0123456789abcdef"
  1010 cl$="{blk}{wht}{red}{cyn}{pur}{grn}{blu}{yel}{orng}{brn}{lred}{gry1}{gry2}{lgrn}{lblu}{gry3}"
- 1015 dim p%(15),g%(15),q%(15)
- 1020 p%( 0)=15:g%( 0)= 0:q%( 0)= 4
- 1021 p%( 1)=14:g%( 1)= 1:q%( 1)= 4
- 1022 p%( 2)= 0:g%( 2)= 2:q%( 2)= 4
- 1023 p%( 3)= 0:g%( 3)= 3:q%( 3)= 4
- 1024 p%( 4)= 0:g%( 4)= 4:q%( 4)= 4
- 1025 p%( 5)= 0:g%( 5)= 5:q%( 5)= 4
- 1026 p%( 6)= 0:g%( 6)= 6:q%( 6)= 4
- 1027 p%( 7)= 0:g%( 7)= 7:q%( 7)= 4
- 1028 p%( 8)= 0:g%( 8)= 8:q%( 8)= 4
- 1029 p%( 9)= 0:g%( 9)= 9:q%( 9)= 4
- 1030 p%(10)= 0:g%(10)=10:q%(10)= 4
- 1031 p%(11)= 0:g%(11)=11:q%(11)= 4
- 1032 p%(12)= 0:g%(12)=12:q%(12)= 4
- 1033 p%(13)= 0:g%(13)=13:q%(13)= 4
- 1034 p%(14)= 0:g%(14)=14:q%(14)= 4
- 1035 p%(15)= 0:g%(15)=15:q%(15)= 4
- 1040 h$(0)="pr (0-15)"
- 1041 h$(1)="gp (0-15)"
- 1042 h$(2)="qtm (0-255)"
- 1043 h$(3)="bsy (0-255)"
- 1044 h$(4)="sleep (0-32767)"
- 1050 t%(0)=12
- 1051 t%(1)=15
- 1052 t%(2)=18
- 1053 t%(3)=22
- 1053 t%(4)=26
- 1060 x=0:y=0
- 1070 bl%=16384
- 1080 sl%=16400
- 1085 pokebl%+0,0:pokesl%+0*2,60:pokesl%+0*2+1,0
- 1086 pokebl%+1,0:pokesl%+1*2,44:pokesl%+1*2+1,1
- 1090 for i=2 to 15
- 1100 pokebl%+i,48+i
- 1110 pokesl%+i*2,60
- 1120 pokesl%+i*2+1,0
- 1130 next
- 1140 return
+ 1020 dim p%(15),g%(15),q%(15)
+ 1030 p%( 0)=15:g%( 0)= 0:q%( 0)= 4
+ 1031 p%( 1)=14:g%( 1)= 1:q%( 1)= 4
+ 1032 p%( 2)= 0:g%( 2)= 2:q%( 2)= 4
+ 1033 p%( 3)= 0:g%( 3)= 3:q%( 3)= 4
+ 1034 p%( 4)= 0:g%( 4)= 4:q%( 4)= 4
+ 1035 p%( 5)= 0:g%( 5)= 5:q%( 5)= 4
+ 1036 p%( 6)= 0:g%( 6)= 6:q%( 6)= 4
+ 1037 p%( 7)= 0:g%( 7)= 7:q%( 7)= 4
+ 1038 p%( 8)= 0:g%( 8)= 8:q%( 8)= 4
+ 1039 p%( 9)= 0:g%( 9)= 9:q%( 9)= 4
+ 1040 p%(10)= 0:g%(10)=10:q%(10)= 4
+ 1041 p%(11)= 0:g%(11)=11:q%(11)= 4
+ 1042 p%(12)= 0:g%(12)=12:q%(12)= 4
+ 1043 p%(13)= 0:g%(13)=13:q%(13)= 4
+ 1044 p%(14)= 0:g%(14)=14:q%(14)= 4
+ 1045 p%(15)= 0:g%(15)=15:q%(15)= 4
+ 1050 h$(0)="pr (0-15)"
+ 1051 h$(1)="gp (0-15)"
+ 1052 h$(2)="qtm (0-255)"
+ 1053 h$(3)="bsy (0-255)"
+ 1054 h$(4)="sleep (0-32767)"
+ 1060 t%(0)=12
+ 1061 t%(1)=15
+ 1062 t%(2)=18
+ 1063 t%(3)=22
+ 1063 t%(4)=26
+ 1070 x=0:y=0
+ 1080 bl%=16384
+ 1090 sl%=16400
+ 1100 pokebl%+0,0:pokesl%+0*2,60:pokesl%+0*2+1,0
+ 1101 pokebl%+1,0:pokesl%+1*2,44:pokesl%+1*2+1,1
+ 1110 for i=2 to 15
+ 1120 pokebl%+i,48+i
+ 1130 pokesl%+i*2,60
+ 1140 pokesl%+i*2+1,0
+ 1150 next
+ 1160 return
 
  2000 for i=0 to usr(6)-1
  2010 z=usr(12),i,p%(i)
  2020 z=usr(13),i,g%(i)
- 2030 next
- 2040 return
+ 2030 z=usr(14),i,q%(i)
+ 2040 next
+ 2050 return
 
 
 
@@ -64,19 +65,19 @@
 
  3000 print"{home}"
  3010 for i=0 to usr(6)-1
- 3015 printmid$(cl$,i+1,1);
- 3020 printmid$(hx$,i+1,1);
- 3030 next
- 3040 print:print"task status pr cp qtm bsy sleep"
- 3050 for i=0 to usr(6)-1
- 3060 print mid$(cl$,i+1,1)+right$("   "+str$(i),4)+" "+st$(usr(5),i);
- 3070 print "{yel}"+right$("         "+str$(p%(i)),9);
- 3080 print right$("  "+str$(g%(i)),3);
- 3085 print right$("   "+str$(q%(i)),4);
- 3090 print right$("   "+str$(peek(bl%+i)),4);
- 3100 print right$("     "+str$(peek(sl%+i*2)+peek(sl%+i*2+1)*256),6)
- 3110 next
- 3120 dy%=0:dx%=0:gosub 3400
+ 3020 printmid$(cl$,i+1,1);
+ 3030 printmid$(hx$,i+1,1);
+ 3040 next
+ 3050 print:print"task status pr cp qtm bsy sleep"
+ 3060 for i=0 to usr(6)-1
+ 3070 print mid$(cl$,i+1,1)+right$("   "+str$(i),4)+" "+st$(usr(5),i);
+ 3080 print "{yel}"+right$("         "+str$(p%(i)),9);
+ 3090 print right$("  "+str$(g%(i)),3);
+ 3100 print right$("   "+str$(q%(i)),4);
+ 3110 print right$("   "+str$(peek(bl%+i)),4);
+ 3120 print right$("     "+str$(peek(sl%+i*2)+peek(sl%+i*2+1)*256),6)
+ 3130 next
+ 3140 dy%=0:dx%=0:gosub 3400
 
 rem 3070 if y=i and x=1 then print"{rvon}";:t$=str$(p%(i))
 rem  3090 if y=i and x=1 then print"{rvof}";
@@ -111,6 +112,7 @@ rem  3030 if y=i and x=2 then print"{rvof}";
  3482 t$=str$(q%(y%)):print right$("  "+t$,3):return
  3483 t$=str$(peek(bl%+y%)):print right$("  "+t$,3):return
  3484 t$=str$(peek(sl%+y%*2)+peek(sl%+y%*2+1)*256):print right$("    "+t$,5):return
+ 3490 return
 
  3500 p$=h$(x%)+str$(y%)+":"
  3510 gosub 3600

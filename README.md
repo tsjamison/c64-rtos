@@ -438,13 +438,7 @@ This code runs the main task as an idle task. A second task waits on the Joystic
 
 Task 0 forks first, then sets the new task's priority and co-op. A new task starts with its parent's settings, so settings made for a slot before the fork would be overwritten.
 
-## Planned features
-
-### Features planned for 1st release v1.0:
-* Create Assembly-language demos to demonstrate Assembly/BASIC multitasking interopability
-* Create better more interesting demos
-
-### Features not planned, but considered:
+## Features not planned, but considered:
 * Tasks may share BASIC Banks with other tasks
 * Multiple run-time defined IPC Queues
 * Other features upon request.

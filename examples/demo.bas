@@ -111,7 +111,7 @@ rem  3030 if y=i and x=2 then print"{rvof}";
  3481 t$=str$(g%(y%)):print right$(" "+t$,2):return
  3482 t$=str$(q%(y%)):print right$("  "+t$,3):return
  3483 t$=str$(peek(bl%+y%)):print right$("  "+t$,3):return
- 3484 t$=str$(peek(sl%+y%*2)+peek(sl%+y%*2+1)*256):print right$("    "+t$,5):return
+ 3484 w=sl%+y%*2:t$=str$(peek(w)+peek(w+1)*256):print right$("    "+t$,5):return
  3490 return
 
  
@@ -134,10 +134,10 @@ rem  3030 if y=i and x=2 then print"{rvof}";
  3610 gosub3690:print"{rvon} {rvof} ";
  3620 get a$:if a$="" then 3620
  3630 if a$="'" or a$="_" then t$=z$:return
- 3640 a=asc(a$)
- 3650 if a=13 then gosub 3690:print" ";:return
- 3660 if a<>20 then t$=left$(t$+a$,6):goto 3610
- 3670 if len(t$)>0 then t$=left$(t$,len(t$)-1)
+ 3640 if ("0"<=a$) and (a$<="9") then t$=left$(t$+a$,6):goto 3610
+ 3650 a=asc(a$)
+ 3660 if a=13 then gosub 3690:print" ";:return
+ 3670 if a=20 then if len(t$)>0 then t$=left$(t$,len(t$)-1)
  3680 goto 3610
  3690 print"{home}{24 down}"+left$(p$+" "+t$,39);:return
 

@@ -210,6 +210,8 @@ WAIT_T          TAX
                 ORA #RTOS_TIMER_SIGNAL  ; a timeout running out ends it too
 +               LDY TID
                 STA WAIT0,Y
+                SEI                     ; until the state is set: an IRQ here
+                                        ; would give the co-op back to this task
                 JSR COOP_RELEASE        ; let the co-op's other tasks run
                 LDA WAIT0,Y
                 BEQ +
@@ -220,7 +222,8 @@ WAIT_T          TAX
                 STA TASK_STATE0,Y
 
                 ; Going to sleep
-+               JSR UM_TS_PROC
++               CLI
+                JSR UM_TS_PROC
                 ; Waking up
                 LDY TID
                 SEI                     ; mask IRQs for the read-modify-write

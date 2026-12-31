@@ -1,7 +1,7 @@
 # c64-rtos
 Multitasking library module for Commodore 64 8-bit computer, inspired by FreeRTOS and Amiga OS.
 
-Version 1.0 Preview 2026-12/24
+Version 1.0 2026-12/31
 
 ## Description
 
@@ -392,6 +392,13 @@ Routines that can switch tasks (FORK, ADDTASK, ENDTASK, JOIN, WAIT, SIGNAL, SLEE
 
 Some parameters are checked and give ?ILLEGAL QUANTITY ERROR when out of range: the USR number (0-31, and the free numbers in between), task IDs (0 to USR(6)-1) for USR(3), USR(12), USR(13), USR(21), USR(30), USR(5) and USR(14), co-op numbers (0-15) and USR(30) message lengths (0-15). Other values, such as priorities and signal masks, are not checked.
 Not every possible situation has been tested.
+
+Tested on:
+* The VICE emulator (x64sc), PAL and NTSC: the automated test suite in `src/tests` (164 checks) with a 1MB REU, and REU detection with every size from 128KB to 16MB.
+* A Commodore 64 Ultimate, at every CPU speed setting up to 64 MHz.
+
+Not yet tested on an original C64 with an original Commodore REU (1700, 1764 or 1750). Reports are welcome.
+
 Requires an REU. Each task uses one 64KB REU bank, up to 16 tasks: a 1MB or larger REU gives 16 tasks, 512KB gives 8, 256KB gives 4 and 128KB gives 2.
 
 I/O isn't protected (see Known limitations). Each task keeps its own output state.

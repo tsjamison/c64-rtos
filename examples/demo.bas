@@ -29,16 +29,16 @@
  1043 p%(13)= 0:g%(13)=13:q%(13)= 4
  1044 p%(14)= 0:g%(14)=14:q%(14)= 4
  1045 p%(15)= 0:g%(15)=15:q%(15)= 4
- 1050 h$(0)="pr (0-15)"
- 1051 h$(1)="gp (0-15)"
- 1052 h$(2)="qtm (0-255)"
- 1053 h$(3)="bsy (0-255)"
- 1054 h$(4)="sleep (0-32767)"
+ 1050 m%(0)=   15:h$(0)="pr (0-15)"
+ 1051 m%(1)=   15:h$(1)="gp (0-15)"
+ 1052 m%(2)=  255:h$(2)="qtm (0-255)"
+ 1053 m%(3)=  255:h$(3)="bsy (0-255)"
+ 1054 m%(4)=32767:h$(4)="sleep (0-32767)"
  1060 t%(0)=12
  1061 t%(1)=15
  1062 t%(2)=18
  1063 t%(3)=22
- 1063 t%(4)=26
+ 1064 t%(4)=26
  1070 x=0:y=0
  1080 bl%=16384
  1090 sl%=16400
@@ -114,28 +114,32 @@ rem  3030 if y=i and x=2 then print"{rvof}";
  3484 t$=str$(peek(sl%+y%*2)+peek(sl%+y%*2+1)*256):print right$("    "+t$,5):return
  3490 return
 
+ 
  3500 p$=h$(x%)+str$(y%)+":"
  3510 gosub 3600
- 3520 on x%+1 goto 3530,3531,3532,3533,3534
- 3530 p%(y%)=val(t$):z%=usr(12),y%,p%(y%):return
- 3531 g%(y%)=val(t$):z%=usr(13),y%,g%(y%):return
- 3532 q%(y%)=val(t$):z%=usr(14),y%,q%(y%):return
- 3533 pokebl%+y%,val(t$):return
- 3534 pokesl%+y%*2,val(t$)and255:pokesl%+y%*2+1,int(val(t$)/256):return
+ 3520 if val(t$)<=m%(x%) then 3570
+ 3530 print"{home}{24 down}"+p$+" "+t$+" {red}invalid value{yel}";
  3540 return
+ 3570 on x%+1 goto 3580,3581,3582,3583,3584
+ 3580 p%(y%)=val(t$):z%=usr(12),y%,p%(y%):return
+ 3581 g%(y%)=val(t$):z%=usr(13),y%,g%(y%):return
+ 3582 q%(y%)=val(t$):z%=usr(14),y%,q%(y%):return
+ 3583 pokebl%+y%,val(t$):return
+ 3584 pokesl%+y%*2,val(t$)and255:pokesl%+y%*2+1,int(val(t$)/256):return
+ 3590 return
 
 
 
- 3600 z$=t$:t$="                   ":gosub3690:t$=z$
+ 3600 z$=t$:t$="                          ":gosub3690:t$=z$
  3610 gosub3690:print"{rvon} {rvof} ";
  3620 get a$:if a$="" then 3620
  3630 if a$="'" or a$="_" then t$=z$:return
  3640 a=asc(a$)
  3650 if a=13 then gosub 3690:print" ";:return
- 3660 if a<>20 then t$=t$+a$:goto 3610
+ 3660 if a<>20 then t$=left$(t$+a$,6):goto 3610
  3670 if len(t$)>0 then t$=left$(t$,len(t$)-1)
  3680 goto 3610
- 3690 print"{home}{down}{down}{down}{down}{down}{down}{down}{down}{down}{down}{down}{down}{down}{down}{down}{down}{down}{down}{down}{down}{down}{down}{down}{down}"+p$+" "+t$;:return
+ 3690 print"{home}{24 down}"+left$(p$+" "+t$,39);:return
 
  4000 st$(0)="-----"
  4002 st$(2)=" run "

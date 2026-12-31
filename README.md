@@ -7,6 +7,14 @@ Version 1.0 Preview 2026-12/24
 
 This is a toolkit to add multi-tasking support to the Commodore 64. It extends BASIC with functionality accessed via the USR() functions.
 
+> **Flashing colors.** The RTOS makes the screen border flash. Read the [photosensitive seizure warning](photosensitive-seizure-warning.md) before you run anything.
+
+## Getting started
+
+* [Quick start](QUICKSTART.md): set up an emulator, run a demo and build an assembly program.
+* [Beginner tutorial](tutorials/beginner/README.md): learn RTOS concepts in BASIC, with no multitasking experience needed.
+* [Advanced tutorial](tutorials/advanced/README.md): for readers who know RTOS concepts. Build a game with BASIC, assembly and an interrupt handler.
+
 ## BASIC API
 
 The following RTOS BASIC functions are implemented. They are grouped in tens: 0-9 tasks, 10-19 scheduling, 20-29 signals and waiting, 30-39 messages. Numbers not listed are free for later versions and give ?ILLEGAL QUANTITY ERROR.
